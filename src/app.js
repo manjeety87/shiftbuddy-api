@@ -16,6 +16,7 @@ const timesheetRoutes = require('./routes/timesheet.routes');
 const assistantRoutes = require('./routes/assistant.routes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./utils/errorHandler');
+const setupChecks = require('./utils/setupChecks');
 
 const app = express();
 
@@ -44,7 +45,9 @@ if (env.isDevelopment) {
 }
 
 app.get('/health', (req, res) => {
-    res.status(200).json({ success: true, message: 'ShiftBuddy API is running' });
+    // Outside production it also says what's wrong with the setup, for the web app to show
+    const setup = env.isProduction ? undefined : { database: setupChecks.status.database, problems: setupChecks.status.problems };
+    res.status(200).json({ success: true, message: 'ShiftBuddy API is running', setup });
 });
 
 // API reference (Swagger UI) — on outside production, opt-in there with API_DOCS=true

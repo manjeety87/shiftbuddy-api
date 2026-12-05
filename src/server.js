@@ -5,21 +5,35 @@ const prisma = require('./config/prisma');
 const { schedulePurge } = require('./services/account.service');
 const { scheduleAutomaticHours } = require('./services/timesheet.service');
 const { scheduleConversationPurge } = require('./services/assistantMemory.service');
+const setupChecks = require('./utils/setupChecks');
 
 // Requests still running when the host asks us to stop get this long to finish
 const SHUTDOWN_TIMEOUT_MS = 10 * 1000;
 
-const server = app.listen(env.PORT, async () => {
+// Express 5 hands a failed listen to this callback too, so it checks before announcing anything
+const server = app.listen(env.PORT, async (listenError) => {
+  if (listenError) {
+    if (listenError.code !== 'EADDRINUSE') throw listenError;
+    await setupChecks.explainPortInUse(env.PORT);
+    process.exit(1);
+  }
   console.log(`🚀 ShiftBuddy API running on port ${env.PORT}`);
 
   if (env.isProduction && env.corsAllowsAnyOrigin) {
     console.warn('⚠️  CORS_ORIGIN is open to every website — set it to the web app’s origin.');
   }
 
+  // Setup mistakes that would otherwise surface as a vague error on the first login
+  if (!env.isProduction) {
+    setupChecks.checkPrismaClient(prisma);
+    setupChecks.checkPort(env.PORT);
+  }
+
   // Fail loudly at startup instead of on the first login attempt.
   try {
     await prisma.$queryRaw`SELECT 1`;
     console.log('✅ Database connected');
+    setupChecks.setDatabase(true);
     // Accounts past their deletion grace period are erased here, then every hour
     schedulePurge();
     // Finished shifts' scheduled hours, for people who chose to have them added by themselves
@@ -28,7 +42,7 @@ const server = app.listen(env.PORT, async () => {
     scheduleConversationPurge();
   } catch (err) {
     const cause = err.message.split(/\r?\n/).filter(Boolean).pop();
-    console.error('❌ Database connection failed — check DATABASE_URL in .env.', cause);
+    setupChecks.setDatabase(false, cause);
   }
 });
 
