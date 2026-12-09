@@ -10,7 +10,7 @@ const memoryService = require('./assistantMemory.service');
 const timesheetService = require('./timesheet.service');
 const { NOT_MISSED } = require('../constants/shifts');
 const { ASSISTANT_TURN_BUDGET_MS, TRANSCRIBE_BUDGET_MS, MAX_ASSISTANT_MESSAGE, MAX_ASSISTANT_STEPS, CONTEXT_DAYS_BEFORE, CONTEXT_DAYS_AFTER, MAX_CONTEXT_SHIFTS, MAX_LOOKUP_DAYS, MAX_LOOKUP_SHIFTS } = require('../constants/assistant');
-const { turnLog, contextShifts, inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools } = require('../domain/assistant');
+const { languageSlip, turnLog, contextShifts, inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools } = require('../domain/assistant');
 const { jobName } = require('../domain/jobLabels');
 const { overlaps } = require('../domain/shifts');
 const { resolveFeatures } = require('../domain/features');
@@ -602,6 +602,7 @@ const respondTurn = async (userId, { message, history, pending, page, timeZone }
 
     // Every step and every model of this turn shares one budget
     const deadline = Date.now() + ASSISTANT_TURN_BUDGET_MS;
+    let retriedLanguage = false;
     for (let step = 0; step < MAX_ASSISTANT_STEPS; step++) {
         const response = await generateWithFallback(request, { ...GEMINI_MESSAGES, deadline });
         trace.steps++;
@@ -641,6 +642,14 @@ const respondTurn = async (userId, { message, history, pending, page, timeZone }
                 // Tell the model what was wrong; it corrects itself or asks the person
                 observations.push({ call, response: { error: err.message } });
             }
+        }
+
+        // Words in the wrong language go back once, while nothing was saved (so nothing runs twice)
+        const slip = ended && !saved && !retriedLanguage && step < MAX_ASSISTANT_STEPS - 1 && !calls.some((call) => call.name === 'remember_note') ? languageSlip(message, parts) : null;
+        if (slip) {
+            retriedLanguage = true;
+            request.contents.push({ role: 'user', parts: calls.map((call) => ({ functionResponse: { id: call.id, name: call.name, response: { error: slip } } })) });
+            continue;
         }
 
         // Only lookups and mistakes go back to the model; anything else ends the turn

@@ -75,7 +75,7 @@ const grade = (expect, result, fx) => {
     if (expect.card) {
         const [type, check] = expect.card;
         if (!card) wrong.push(`no card (said: "${result.reply.slice(0, 90)}")`);
-        else if (card.type !== type) wrong.push(`a ${card.type} card, not ${type}`);
+        else if (![type].flat().includes(card.type)) wrong.push(`a ${card.type} card, not ${type}`);
         else {
             const verdict = check(card, fx);
             if (verdict !== true) wrong.push(String(verdict));

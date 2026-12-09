@@ -315,3 +315,12 @@ test('a turn log line says what happened, never what was said', () => {
     assert.ok(line.ms >= 1500);
     assert.doesNotMatch(text, /priya|schedule with/);
 });
+
+test('a Hinglish message whose reply came back in English (or without its voice copy) is sent back once', () => {
+    const { languageSlip } = require('../src/domain/assistant');
+    assert.match(languageSlip('Riya se share band karo', [{ reply: 'Should I stop sharing with Riya?', speech: null }]), /Hinglish/);
+    assert.match(languageSlip('Riya se share band karo', [{ reply: 'Riya ke saath share band kar doon?', speech: null }]), /speech/);
+    assert.equal(languageSlip('Riya se share band karo', [{ reply: 'Riya ke saath share band kar doon?', speech: 'रिया के साथ शेयर बंद कर दूँ?' }]), null);
+    assert.equal(languageSlip('stop sharing with Riya', [{ reply: 'Should I stop sharing with Riya?', speech: null }]), null);
+    assert.equal(languageSlip('Riya se share band karo', []), null);
+});

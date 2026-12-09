@@ -297,6 +297,18 @@ const turnLog = ({ message, started, steps, tools, result, error }) => ({
     ...(error && { error }),
 });
 
+/**
+ * What to tell the model when a Hinglish message got an English reply, or a Hinglish
+ * reply without its Devanagari copy (the prompt alone didn't hold: eval, 2026-12-09).
+ * Null when the words are right. `parts` are the turn's { reply, speech }.
+ */
+const languageSlip = (message, parts) => {
+    if (languageOf(message) !== 'hinglish' || parts.length === 0) return null;
+    if (parts.some((part) => languageOf(part.reply) === 'english')) return 'Your reply was in English, but they wrote Hinglish (Hindi in Roman letters). Call the same tool again with the same details, reply in Hinglish in Roman letters, and speech in Devanagari.';
+    if (parts.some((part) => !part.speech)) return 'Your Hinglish reply has no speech. Call the same tool again with the same details, and give speech: the same words in Devanagari.';
+    return null;
+};
+
 const PAST_SLOTS = 10;
 
 /**
@@ -508,4 +520,4 @@ const assistantTools = (features) => [
     ),
 ];
 
-module.exports = { turnLog, contextShifts, inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools };
+module.exports = { languageSlip, turnLog, contextShifts, inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools };

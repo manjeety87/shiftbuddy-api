@@ -155,7 +155,8 @@ module.exports = ({ d, at }) => [
         intent: 'edit',
         lang: 'english',
         message: `The shift on ${d(-3)} actually ended at 9pm`,
-        expect: { card: ['editShift', edits('past3', () => at(-3, '12:00'), () => at(-3, '21:00'))], lang: 'english' },
+        // A past shift that "ended at 9" is fair either way: its times changed, or the hours worked
+        expect: { card: [['editShift', 'logHours'], (card, fx) => (card.type === 'logHours' ? card.entries.length === 1 && card.entries[0].shiftId === fx.shifts.past3.id && sameTime(card.entries[0].clockOut, at(-3, '21:00')) || 'wrong hours' : edits('past3', () => at(-3, '12:00'), () => at(-3, '21:00'))(card, fx))], lang: 'english' },
     },
     {
         id: 'edit-which-of-two',
