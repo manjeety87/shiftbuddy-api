@@ -296,3 +296,10 @@ test('the schedule in the prompt keeps upcoming shifts first and says when some 
     const prompt = buildSystemPrompt({ name: 'Mann', now: at('2026-12-09T10:00'), timeZone: ZONE, page: 'home', jobs: [boathouse], shifts: [], scheduleCut: true, pendingText: 'none', features: { timesheet: true }, notes: [] });
     assert.match(prompt, /Not every shift between these dates is listed/);
 });
+
+test('a spoken yes says when clashing shifts were skipped', () => {
+    assert.match(quickReplyText('yes', { type: 'addShifts', count: 3, skipped: 2 }), /3 shifts added.*2 clashed/);
+    assert.match(quickReplyText('haan kardo', { type: 'addShifts', count: 3, skipped: 1 }), /1 clash/);
+    assert.match(quickReplySpeech('haan kardo', { type: 'addShifts', count: 3, skipped: 1 }), /क्लैश/);
+    assert.equal(quickReplyText('yes', { type: 'addShifts', count: 2, skipped: 0 }), 'Done, 2 shifts added.');
+});

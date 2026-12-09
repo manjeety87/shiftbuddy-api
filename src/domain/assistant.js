@@ -79,7 +79,9 @@ const languageOf = (message) => {
 
 const SAID = {
     english: {
-        addShifts: (n) => (n === 0 ? 'Those shifts are already on your schedule, so nothing was added.' : n === 1 ? 'Done, the shift is added.' : `Done, ${n} shifts added.`),
+        addShifts: (n, skipped) =>
+            (n === 0 ? 'Those shifts are already on your schedule, so nothing was added.' : n === 1 ? 'Done, the shift is added.' : `Done, ${n} shifts added.`) +
+            (skipped ? ` ${skipped} clashed with shifts you have, so ${skipped === 1 ? 'it was' : 'they were'} left out.` : ''),
         editShift: () => 'Done, the shift is changed.',
         removeShifts: (n) => (n === 1 ? 'Done, the shift is removed.' : `Done, ${n} shifts removed.`),
         addJob: () => 'Done, the job is added.',
@@ -92,7 +94,9 @@ const SAID = {
         cancelled: 'Okay, I won’t save it.',
     },
     hinglish: {
-        addShifts: (n) => (n === 0 ? 'Ye shifts pehle se aapke schedule mein hain, kuch add nahi kiya.' : n === 1 ? 'Ho gaya, shift add kar di.' : `Ho gaya, ${n} shifts add kar di.`),
+        addShifts: (n, skipped) =>
+            (n === 0 ? 'Ye shifts pehle se aapke schedule mein hain, kuch add nahi kiya.' : n === 1 ? 'Ho gaya, shift add kar di.' : `Ho gaya, ${n} shifts add kar di.`) +
+            (skipped ? ` ${skipped} clash ho rahi thi, isliye chhod di.` : ''),
         editShift: () => 'Ho gaya, shift badal di.',
         removeShifts: (n) => (n === 1 ? 'Ho gaya, shift hata di.' : `Ho gaya, ${n} shifts hata di.`),
         addJob: () => 'Ho gaya, job add kar di.',
@@ -105,7 +109,9 @@ const SAID = {
         cancelled: 'Theek hai, save nahi kiya.',
     },
     hindi: {
-        addShifts: (n) => (n === 0 ? 'ये शिफ्ट पहले से आपके शेड्यूल में हैं, कुछ ऐड नहीं किया।' : n === 1 ? 'हो गया, शिफ्ट ऐड कर दी।' : `हो गया, ${n} शिफ्ट ऐड कर दीं।`),
+        addShifts: (n, skipped) =>
+            (n === 0 ? 'ये शिफ्ट पहले से आपके शेड्यूल में हैं, कुछ ऐड नहीं किया।' : n === 1 ? 'हो गया, शिफ्ट ऐड कर दी।' : `हो गया, ${n} शिफ्ट ऐड कर दीं।`) +
+            (skipped ? ` ${skipped} क्लैश हो रही थी, इसलिए छोड़ दी।` : ''),
         editShift: () => 'हो गया, शिफ्ट बदल दी।',
         removeShifts: (n) => (n === 1 ? 'हो गया, शिफ्ट हटा दी।' : `हो गया, ${n} शिफ्ट हटा दीं।`),
         addJob: () => 'हो गया, जॉब ऐड कर दी।',
@@ -119,7 +125,7 @@ const SAID = {
     },
 };
 
-const saidIn = (said, outcome) => (outcome === 'cancelled' ? said.cancelled : said[outcome.type](outcome.count));
+const saidIn = (said, outcome) => (outcome === 'cancelled' ? said.cancelled : said[outcome.type](outcome.count, outcome.skipped ?? 0));
 
 /** What to say after a plain yes or no that skipped the model, in the language it was said in. */
 const quickReplyText = (message, outcome) => saidIn(SAID[languageOf(message)], outcome);
