@@ -26,10 +26,11 @@ const User = {
         taxDeductionPercent: { type: 'number', example: 13 },
         commuteMode: { type: 'string', enum: ['TRANSIT', 'DRIVING'] },
         arrivalBufferMinutes: { type: 'integer', minimum: 0, maximum: 120, description: 'How early to plan arriving at shifts, in minutes' },
+        timeZone: nullable({ type: 'string', example: 'America/Toronto', description: 'IANA zone the apps last reported; null until one does (no weekly reminder until then)' }),
         features: {
             type: 'object',
             description: 'Which parts of the app are on, every key filled in (unchosen ones are their defaults). New accounts start with leaveBy, weather, sharedOnHome and calendarSummary on; timesheet, pay and autoHours off.',
-            properties: Object.fromEntries(['leaveBy', 'weather', 'timesheet', 'pay', 'sharedOnHome', 'calendarSummary', 'autoHours'].map((key) => [key, { type: 'boolean' }])),
+            properties: Object.fromEntries(['leaveBy', 'weather', 'timesheet', 'pay', 'sharedOnHome', 'calendarSummary', 'autoHours', 'rememberChats', 'shareChangeEmails', 'weekReminder'].map((key) => [key, { type: 'boolean' }])),
         },
         homeLocation: nullable({ $ref: '#/components/schemas/Place' }),
     },

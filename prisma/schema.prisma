@@ -46,6 +46,10 @@ model User {
   deletionRequestedAt DateTime?
   // The welcome email went out (once, when the email was first verified)
   welcomedAt          DateTime?
+  // IANA zone the apps last reported (the weekly reminder goes out in it)
+  timeZone            String?
+  // Weekly reminder already sent: { weekStart: "YYYY-MM-DD", days: ["tue"] }
+  remindedFor         Json?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -96,9 +100,21 @@ model ShareGrant {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  // Change emails: the viewer's view as last emailed, and what's waiting to go
+  notifiedSnapshot Json?
+  notifiedAt       DateTime?
+  changedAt        DateTime? // last change not yet emailed; null = nothing waiting
+  firstChangedAt   DateTime? // start of this burst of changes (60-minute cap)
+  sendingUntil     DateTime? // lease while one run sends it
+  sendAttempts     Int       @default(0)
+  nextAttemptAt    DateTime?
+  lastSendError    String?
+  inviteSentAt     DateTime?
+
   @@index([ownerId])
   @@index([granteeId])
   @@index([inviteEmail])
+  @@index([changedAt])
   @@map("share_grants")
 }
 

@@ -34,6 +34,7 @@ const toPublicUser = (user) => ({
     taxDeductionPercent: user.taxDeductionPercent,
     commuteMode: user.commuteMode,
     arrivalBufferMinutes: user.arrivalBufferMinutes,
+    timeZone: user.timeZone ?? null,
     features: resolveFeatures(user.features),
     homeLocation:
         user.homeLatitude != null && user.homeLongitude != null

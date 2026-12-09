@@ -24,6 +24,10 @@ const FEATURE_DEFAULTS = {
      * like "INC = International Clothiers". Off unless they choose it: it's their words.
      */
     rememberChats: false,
+    /** As the viewer of a shared schedule: an email when its shifts change */
+    shareChangeEmails: true,
+    /** Tuesday (and Wednesday) evening: an email when next week has no shifts yet */
+    weekReminder: true,
 };
 
 const FEATURE_KEYS = Object.keys(FEATURE_DEFAULTS);

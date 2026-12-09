@@ -33,3 +33,18 @@ test('a deletion request carries a password or a typed confirmation, never anyth
     assert.ok(!accountDeletionSchema.safeParse({ password: '' }).success);
     assert.ok(!accountDeletionSchema.safeParse({ confirm: 'x'.repeat(50) }).success);
 });
+
+const { updateProfileSchema } = require('../src/validation/user.validation');
+const { FEATURE_DEFAULTS } = require('../src/constants/features');
+
+test('profile: timeZone must be a real IANA zone', () => {
+    assert.equal(updateProfileSchema.safeParse({ timeZone: 'America/Vancouver' }).success, true);
+    assert.equal(updateProfileSchema.safeParse({ timeZone: 'Mars/Base' }).success, false);
+    assert.equal(updateProfileSchema.safeParse({}).success, true);
+});
+
+test('the email switches exist and start on', () => {
+    assert.equal(FEATURE_DEFAULTS.shareChangeEmails, true);
+    assert.equal(FEATURE_DEFAULTS.weekReminder, true);
+    assert.equal(updateProfileSchema.safeParse({ features: { weekReminder: false } }).success, true);
+});

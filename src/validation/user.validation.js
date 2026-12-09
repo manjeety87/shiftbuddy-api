@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { FEATURE_KEYS } = require('../constants/features');
+const { timeZone } = require('./common.validation');
 
 // Arrive this many minutes before a shift starts (0 = exactly on time). Any whole
 // minute is allowed (the apps offer 0/5/10/15 plus Custom); two hours is plenty
@@ -17,6 +18,8 @@ const updateProfileSchema = z.object({
         .min(0, 'Use 0 minutes or more')
         .max(ARRIVAL_BUFFER_MAX_MINUTES, `Up to ${ARRIVAL_BUFFER_MAX_MINUTES} minutes`)
         .optional(),
+    // The device's IANA zone, sent by the apps when it changes (the weekly reminder goes out in it)
+    timeZone: timeZone().optional(),
     // Only the switches that change; the rest keep what was chosen
     features: z
         .object(Object.fromEntries(FEATURE_KEYS.map((key) => [key, z.boolean().optional()])))
