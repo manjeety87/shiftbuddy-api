@@ -182,3 +182,9 @@ test('a turn with one Hinglish part keeps its Devanagari copy; the other parts a
     // No Devanagari anywhere: nothing to read differently
     assert.equal(wordsOf([{ reply: 'Done.', speech: null }]).speech, null);
 });
+
+test('a kept line keeps its Devanagari voice copy, so a reply from another visit reads right', () => {
+    const { keptConversationSchema } = require('../src/validation/assistant.validation');
+    const parsed = keptConversationSchema.parse({ messages: [{ id: 1, role: 'assistant', text: 'Ho gaya, shift add kar di.', speech: 'हो गया, शिफ्ट ऐड कर दी।' }] });
+    assert.equal(parsed.messages[0].speech, 'हो गया, शिफ्ट ऐड कर दी।');
+});

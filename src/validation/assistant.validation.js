@@ -126,6 +126,8 @@ const keptConversationSchema = z.object({
                 id: z.number().int().nonnegative(),
                 role: z.enum(['user', 'assistant']),
                 text: z.string().max(MAX_KEPT_TEXT),
+                // A Hinglish reply's Devanagari copy, so it is read by a Hindi voice on a later visit too
+                speech: z.string().max(MAX_KEPT_TEXT).optional(),
                 saved: z.record(z.string(), z.unknown()).optional(),
                 undone: z.boolean().optional(),
             })
