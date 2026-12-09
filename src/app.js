@@ -49,7 +49,8 @@ if (env.isDevelopment) {
 app.get('/health', (req, res) => {
     // Outside production it also says what's wrong with the setup, for the web app to show
     const setup = env.isProduction ? undefined : { database: setupChecks.status.database, problems: setupChecks.status.problems };
-    res.status(200).json({ success: true, message: 'ShiftBuddy API is running', setup });
+    // The deployed commit (Render sets RENDER_GIT_COMMIT): shows which code a deploy put live
+    res.status(200).json({ success: true, message: 'ShiftBuddy API is running', version: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? 'local', setup });
 });
 
 // API reference (Swagger UI) — on outside production, opt-in there with API_DOCS=true
