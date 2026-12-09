@@ -33,7 +33,8 @@ const { languageOf } = require('../../src/domain/assistant');
 
 const ZONE = 'America/Toronto';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const EMAIL = 'eval-assistant@test.local';
+// Each run its own account: two runs at once must not delete each other's
+const EMAIL = `eval-assistant-${Date.now()}@test.local`;
 const today = DateTime.now().setZone(ZONE).startOf('day');
 const d = (offset) => today.plus({ days: offset }).toFormat('d LLL');
 const at = (offset, time) => {

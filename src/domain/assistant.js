@@ -274,7 +274,23 @@ const REPLY_IN = {
     hindi: 'Their last message is Hindi in Devanagari: reply in Devanagari.',
 };
 
-const buildSystemPrompt = ({ name, now, timeZone, page, jobs, shifts, pendingText, features, notes = [], replyLanguage, shares = { outgoing: [], incoming: [] } }) => {
+const PAST_SLOTS = 10;
+
+/**
+ * The shifts the prompt lists, at most `max`: upcoming ones first (what people ask about),
+ * then the most recent past ones; past ones get up to PAST_SLOTS, or more when there are
+ * few upcoming. `past` comes most recent first, `upcoming` soonest first. In day order,
+ * with `cut` when some were left out, so the model knows to look the rest up.
+ */
+const contextShifts = (past, upcoming, max) => {
+    const pastRoom = Math.max(PAST_SLOTS, max - upcoming.length);
+    const keptPast = past.slice(0, Math.min(pastRoom, max));
+    const keptUpcoming = upcoming.slice(0, max - keptPast.length);
+    const shifts = [...keptPast.reverse(), ...keptUpcoming];
+    return { shifts, cut: shifts.length < past.length + upcoming.length };
+};
+
+const buildSystemPrompt = ({ name, now, timeZone, page, jobs, shifts, scheduleCut = false, pendingText, features, notes = [], replyLanguage, shares = { outgoing: [], incoming: [] } }) => {
     const today = local(now, timeZone);
     const jobLines = jobs.length
         ? jobs.map((job) => `${job.id} | ${jobName(job)}${roleOf(job) ? ` (${roleOf(job)})` : ''}`).join('\n')
@@ -340,7 +356,7 @@ JOBS (id | name)
 ${jobLines}
 
 SCHEDULE (id | day | time | job | status), ${today.minus({ days: 7 }).toISODate()} to ${today.plus({ days: 14 }).toISODate()}
-${shiftLines}
+${shiftLines}${scheduleCut ? '\nNot every shift between these dates is listed (there are too many): for a day you don\'t see here, call find_shifts.' : ''}
 
 SHARING — people who can see their schedule (id | who | how long)
 ${shares.outgoing.length ? shares.outgoing.map((share) => `${share.id} | ${shareName(share)}${share.status === 'pending' ? ' (no account yet)' : ''} | ${share.expiresAt ? `until ${local(share.expiresAt, timeZone).toISODate()}` : 'until they stop it'}`).join('\n') : 'nobody'}
@@ -469,4 +485,4 @@ const assistantTools = (features) => [
     ),
 ];
 
-module.exports = { inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools };
+module.exports = { contextShifts, inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools };

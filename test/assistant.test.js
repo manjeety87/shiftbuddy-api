@@ -277,3 +277,22 @@ test('a waiting share card is described to the model', () => {
     assert.match(describeProposal({ type: 'shareSchedule', email: 'priya@gmail.com', duration: 'week' }, context, ZONE), /share their schedule with priya@gmail\.com for a week/);
     assert.match(describeProposal({ type: 'stopSharing', shareId: 'share-1' }, context, ZONE), /stop sharing with Priya <priya@gmail\.com>/);
 });
+
+test('the schedule in the prompt keeps upcoming shifts first and says when some are left out', () => {
+    const { contextShifts } = require('../src/domain/assistant');
+    const shift = (day) => ({ id: `s${day}`, startTime: at(`2026-12-${String(day).padStart(2, '0')}T09:00`) });
+    // 12 past (most recent first, as queried) and 40 upcoming: past keeps its 10 most recent, upcoming fills the rest
+    const past = Array.from({ length: 12 }, (_, index) => shift(8 - Math.floor(index / 2)));
+    const upcoming = Array.from({ length: 40 }, (_, index) => shift(10 + Math.floor(index / 3)));
+    const { shifts, cut } = contextShifts(past, upcoming, 40);
+    assert.equal(shifts.length, 40);
+    assert.equal(cut, true);
+    assert.equal(shifts.filter((item) => upcoming.includes(item)).length, 30);
+    assert.ok(shifts.every((item, index) => index === 0 || shifts[index - 1].startTime <= item.startTime), 'in day order');
+    // Room for all: nothing cut, and few upcoming leave room for more past
+    const few = contextShifts(past, upcoming.slice(0, 5), 40);
+    assert.equal(few.shifts.length, 17);
+    assert.equal(few.cut, false);
+    const prompt = buildSystemPrompt({ name: 'Mann', now: at('2026-12-09T10:00'), timeZone: ZONE, page: 'home', jobs: [boathouse], shifts: [], scheduleCut: true, pendingText: 'none', features: { timesheet: true }, notes: [] });
+    assert.match(prompt, /Not every shift between these dates is listed/);
+});

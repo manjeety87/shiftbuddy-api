@@ -10,7 +10,7 @@ const memoryService = require('./assistantMemory.service');
 const timesheetService = require('./timesheet.service');
 const { NOT_MISSED } = require('../constants/shifts');
 const { ASSISTANT_TURN_BUDGET_MS, TRANSCRIBE_BUDGET_MS, MAX_ASSISTANT_MESSAGE, MAX_ASSISTANT_STEPS, CONTEXT_DAYS_BEFORE, CONTEXT_DAYS_AFTER, MAX_CONTEXT_SHIFTS, MAX_LOOKUP_DAYS, MAX_LOOKUP_SHIFTS } = require('../constants/assistant');
-const { inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools } = require('../domain/assistant');
+const { contextShifts, inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools } = require('../domain/assistant');
 const { jobName } = require('../domain/jobLabels');
 const { overlaps } = require('../domain/shifts');
 const { resolveFeatures } = require('../domain/features');
@@ -40,11 +40,18 @@ const jobCard = (job) => ({ jobName: jobName(job), role: roleOf(job), color: job
 /** The person, their jobs and the schedule around today — one round trip, all scoped by userId. */
 const loadContext = async (userId, now, timeZone) => {
     const today = DateTime.fromJSDate(now, { zone: timeZone }).startOf('day');
-    const [user, jobs, shifts, outgoing, incoming] = await Promise.all([
+    const [user, jobs, pastShifts, upcomingShifts, outgoing, incoming] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true, features: true } }),
         prisma.job.findMany({ where: { userId, isActive: true }, select: jobFields, orderBy: { createdAt: 'asc' } }),
+        // Past and upcoming apart, so a busy past week never pushes the next shifts out (contextShifts)
         prisma.shift.findMany({
-            where: { userId, startTime: { gte: today.minus({ days: CONTEXT_DAYS_BEFORE }).toJSDate(), lt: today.plus({ days: CONTEXT_DAYS_AFTER + 1 }).toJSDate() } },
+            where: { userId, startTime: { gte: today.minus({ days: CONTEXT_DAYS_BEFORE }).toJSDate(), lt: now } },
+            select: shiftFields,
+            orderBy: { startTime: 'desc' },
+            take: MAX_CONTEXT_SHIFTS,
+        }),
+        prisma.shift.findMany({
+            where: { userId, startTime: { gte: now, lt: today.plus({ days: CONTEXT_DAYS_AFTER + 1 }).toJSDate() } },
             select: shiftFields,
             orderBy: { startTime: 'asc' },
             take: MAX_CONTEXT_SHIFTS,
@@ -56,7 +63,8 @@ const loadContext = async (userId, now, timeZone) => {
     if (!user) throw new ApiError(401, 'User no longer exists');
     const features = resolveFeatures(user.features);
     const notes = features.rememberChats ? await memoryService.listNotes(userId) : [];
-    return { user, features, notes, jobs, shifts, shiftsById: new Map(shifts.map((shift) => [shift.id, shift])), shares: { outgoing, incoming } };
+    const { shifts, cut } = contextShifts(pastShifts, upcomingShifts, MAX_CONTEXT_SHIFTS);
+    return { user, features, notes, jobs, shifts, scheduleCut: cut, shiftsById: new Map(shifts.map((shift) => [shift.id, shift])), shares: { outgoing, incoming } };
 };
 
 /** One of their shifts, from the context if it's there, else the database (404 when not theirs). */
@@ -308,10 +316,12 @@ const findShifts = async (userId, context, { from, to, jobId }, timeZone, now) =
         where: { userId, ...(jobId && { jobId }), startTime: { gte: start.startOf('day').toJSDate(), lt: end.startOf('day').plus({ days: 1 }).toJSDate() } },
         select: shiftFields,
         orderBy: { startTime: 'asc' },
-        take: MAX_LOOKUP_SHIFTS,
+        take: MAX_LOOKUP_SHIFTS + 1,
     });
-    shifts.forEach((shift) => context.shiftsById.set(shift.id, shift));
-    return { shifts: shifts.map((shift) => describeShift(shift, timeZone, now)) };
+    const more = shifts.length > MAX_LOOKUP_SHIFTS;
+    const shown = shifts.slice(0, MAX_LOOKUP_SHIFTS);
+    shown.forEach((shift) => context.shiftsById.set(shift.id, shift));
+    return { shifts: shown.map((shift) => describeShift(shift, timeZone, now)), ...(more && { note: `Only the first ${MAX_LOOKUP_SHIFTS} are listed: look up fewer days for the rest` }) };
 };
 
 /** find_conflicts: their overlapping shifts from now on, each pair as two schedule lines. */
@@ -562,6 +572,7 @@ const respond = async (userId, { message, history, pending, page, timeZone }) =>
                 page,
                 jobs: context.jobs,
                 shifts: context.shifts,
+                scheduleCut: context.scheduleCut,
                 pendingText: describeProposal(pending, context, timeZone),
                 features: context.features,
                 notes: context.notes,
