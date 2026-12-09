@@ -1,8 +1,11 @@
+const { DateTime } = require('luxon');
 const prisma = require('../config/prisma');
 const env = require('../config/env');
 const { send } = require('./email.service');
 const { changeEmail } = require('../emails/changeEmail');
 const { inviteEmail } = require('../emails/inviteEmail');
+const { reminderEmail } = require('../emails/reminderEmail');
+const { reminderSlot, nextWeekRange, isNorthAmerica } = require('../domain/reminder');
 const { snapshotOf, diffSnapshots, diffHash, isDue, nextAttemptAfter } = require('../domain/scheduleDiff');
 const { resolveFeatures } = require('../domain/features');
 const { stopToken } = require('../utils/emailTokens');
@@ -161,6 +164,55 @@ const sendInvite = async ({ grantId, ownerId, ownerName, email, hasAccount, dura
 };
 
 /**
+ * Tuesday's (and Wednesday's) "next week is still empty", for everyone whose time has
+ * come where they are. Only people who use the app (a job, and a shift in the last 28
+ * days), in North America, with a stored zone and the reminder on. Each day once.
+ */
+const sendReminders = async (now = new Date()) => {
+    const users = await prisma.user.findMany({
+        where: {
+            isEmailVerified: true,
+            deletionRequestedAt: null,
+            timeZone: { not: null },
+            jobs: { some: { isActive: true } },
+            shifts: { some: { startTime: { gte: new Date(now.getTime() - 28 * DAY_MS) } } },
+        },
+        select: { id: true, email: true, timeZone: true, features: true, remindedFor: true },
+    });
+    let sent = 0;
+    for (const user of users) {
+        if (!isNorthAmerica(user.timeZone) || !resolveFeatures(user.features).weekReminder) continue;
+        const dayStart = DateTime.fromJSDate(now, { zone: user.timeZone }).startOf('day');
+        const shiftsToday = await prisma.shift.findMany({
+            where: { userId: user.id, missedReason: null, startTime: { lt: dayStart.plus({ days: 1 }).toJSDate() }, endTime: { gt: dayStart.toJSDate() } },
+            select: { startTime: true, endTime: true },
+        });
+        const slot = reminderSlot({ timeZone: user.timeZone, now, shiftsToday });
+        if (!slot || now < slot.at) continue;
+        const range = nextWeekRange(user.timeZone, now);
+        const before = user.remindedFor?.weekStart === range.weekStart ? user.remindedFor.days ?? [] : [];
+        if (before.includes(slot.day)) continue;
+        if (await prisma.shift.count({ where: { userId: user.id, startTime: { gte: range.from, lt: range.to } } })) continue;
+
+        const stopUrl = stopUrlFor(user.id, 'weekReminder');
+        try {
+            await send({ to: user.email, ...(await reminderEmail({ range, webUrl: env.WEB_APP_URL, stopUrl })), idempotencyKey: `week-reminder/${user.id}/${range.weekStart}/${slot.day}`, headers: unsubscribeHeaders(stopUrl) });
+        } catch (err) {
+            if (QUOTA_ERRORS.has(err.resendName)) {
+                console.warn('Resend quota reached: the rest of the reminders wait for the next run.');
+                break;
+            }
+            console.error(`Reminder for ${user.id} failed:`, err.message);
+            continue;
+        }
+        await prisma.user.update({ where: { id: user.id }, data: { remindedFor: { weekStart: range.weekStart, days: [...before, slot.day] } } });
+        sent++;
+    }
+    if (sent) console.info(`Weekly reminders sent: ${sent}`);
+    return { sent };
+};
+
+/**
  * The safety net: every active, linked share whose viewer's view differs from the
  * schedule (or that has no view yet) is marked as if changed 10 minutes ago, so the
  * next run settles it. Catches a change whose mark never made it.
@@ -184,4 +236,4 @@ const reconcileAll = async (now = new Date()) => {
     return marked;
 };
 
-module.exports = { dueGrantFilter, processGrant, sendChangeEmails, takeBaseline, sendInvite, reconcileAll, QuotaError, stopUrlFor, unsubscribeHeaders };
+module.exports = { dueGrantFilter, processGrant, sendChangeEmails, takeBaseline, sendInvite, sendReminders, reconcileAll, QuotaError, stopUrlFor, unsubscribeHeaders };
