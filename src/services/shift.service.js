@@ -1,4 +1,5 @@
 const prisma = require('../config/prisma');
+const { marksChange } = require('./scheduleChanges');
 const ApiError = require('../utils/ApiError');
 const { withUserLock } = require('../utils/withUserLock');
 const { MAX_SHIFT_HOURS, MAX_SHIFTS_PER_LIST, NOT_MISSED } = require('../constants/shifts');
@@ -203,16 +204,17 @@ const getShiftsSummary = async (userId, filters = {}) => {
     return summarizeShifts(shifts, { taxPercent: user.taxDeductionPercent });
 };
 
+// Every write marks the owner's shares, so the people they share with hear about it
 module.exports = {
-    createShift,
+    createShift: marksChange(createShift),
     getMyShifts,
     getShiftById,
     getShiftsSummary,
-    updateShift,
-    deleteShift,
-    deleteShifts,
-    markMissed,
-    clearMissed,
-    createShiftsBulk,
-    copyShifts,
+    updateShift: marksChange(updateShift),
+    deleteShift: marksChange(deleteShift),
+    deleteShifts: marksChange(deleteShifts),
+    markMissed: marksChange(markMissed),
+    clearMissed: marksChange(clearMissed),
+    createShiftsBulk: marksChange(createShiftsBulk),
+    copyShifts: marksChange(copyShifts),
 };

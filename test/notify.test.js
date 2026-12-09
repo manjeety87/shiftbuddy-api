@@ -1,0 +1,108 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { changeEmail } = require('../src/emails/changeEmail');
+const { dueGrantFilter, processGrant, QuotaError } = require('../src/services/notify.service');
+const { snapshotOf } = require('../src/domain/scheduleDiff');
+
+const now = new Date('2026-12-09T15:00:00Z');
+const boathouse = { id: 'boathouse', companyName: 'Boathouse', title: 'Retail Sales Supervisor', color: '#5B8A9A' };
+const thuEvening = { s: '2026-12-11T23:00:00.000Z', e: '2026-12-12T02:00:00.000Z', j: 'boathouse' }; // Thu 6–9 PM Toronto
+const changed = { kind: 'changed', shift: { ...thuEvening, s: '2026-12-11T22:30:00.000Z' }, was: thuEvening };
+const added = { kind: 'added', shift: { s: '2026-12-13T16:45:00.000Z', e: '2026-12-14T01:15:00.000Z', j: 'boathouse' } };
+
+test('changeEmail lists days in order, in the viewer\'s zone', async () => {
+    const email = await changeEmail({ ownerName: 'Mann', changes: [changed, added], jobsById: { boathouse }, timeZone: 'America/Toronto', webUrl: 'https://app.example.com', stopUrl: 'https://app.example.com/api/emails/stop?token=t' });
+    assert.equal(email.subject, 'Mann changed 2 shifts');
+    assert.match(email.text, /Fri 11 Dec: 6–9 PM → 5:30–9 PM \(Boathouse\)[\s\S]*Sun 13 Dec: added, 11:45 AM–8:15 PM \(Boathouse\)/);
+    assert.match(email.html, /href="https:\/\/app\.example\.com\/sharing"/);
+    // Regina keeps UTC−6 all year (Vancouver's rules changed in 2026: a zone without DST keeps this test stable)
+    const pacific = await changeEmail({ ownerName: 'Mann', changes: [changed], jobsById: { boathouse }, timeZone: 'America/Regina', webUrl: 'https://x', stopUrl: 'https://x/s' });
+    assert.match(pacific.text, /Fri 11 Dec: 5–8 PM → 4:30–8 PM/);
+    assert.equal(pacific.subject, 'Mann changed a shift');
+});
+
+test('dueGrantFilter excludes revoked and expired', () => {
+    const where = dueGrantFilter(now);
+    assert.equal(where.revokedAt, null);
+    assert.ok(JSON.stringify(where).includes('"expiresAt":null'));
+    assert.deepEqual(where.changedAt, { not: null });
+    assert.deepEqual(where.grantee, { isEmailVerified: true, deletionRequestedAt: null });
+});
+
+/** A stand-in for Prisma that records every write. */
+const fakeDb = ({ shifts = [], leaseFree = true } = {}) => {
+    const writes = [];
+    return {
+        writes,
+        shareGrant: {
+            updateMany: async (args) => (writes.push(['updateMany', args]), { count: leaseFree ? 1 : 0 }),
+            update: async (args) => (writes.push(['update', args]), {}),
+        },
+        shift: { findMany: async () => shifts },
+        job: { findMany: async () => [boathouse] },
+    };
+};
+const thursdayShift = { id: 'a', startTime: new Date(thuEvening.s), endTime: new Date(thuEvening.e), jobId: 'boathouse', missedReason: null };
+const grant = (extra = {}) => ({
+    id: 'g1',
+    changedAt: new Date(now.getTime() - 11 * 60000),
+    firstChangedAt: new Date(now.getTime() - 11 * 60000),
+    notifiedAt: new Date('2026-12-01T00:00:00Z'),
+    notifiedSnapshot: {},
+    sendAttempts: 0,
+    owner: { id: 'o1', name: 'Mann', timeZone: 'America/Toronto' },
+    grantee: { id: 'v1', email: 'priya@gmail.com', features: {}, timeZone: null },
+    ...extra,
+});
+const snapshotWrites = (db) => db.writes.filter(([, args]) => args.data && 'notifiedSnapshot' in args.data);
+
+test('a quota error leaves the grant changed', async () => {
+    const db = fakeDb({ shifts: [thursdayShift] });
+    const send = async () => {
+        throw Object.assign(new Error('quota'), { resendName: 'daily_quota_exceeded' });
+    };
+    await assert.rejects(processGrant(grant(), { db, send, now }), QuotaError);
+    assert.equal(snapshotWrites(db).length, 0);
+    assert.ok(!db.writes.some(([, args]) => args.data && args.data.changedAt === null));
+});
+
+test('a sent email moves the snapshot on, and clears the mark only if nothing newer came in', async () => {
+    const db = fakeDb({ shifts: [thursdayShift] });
+    const sent = [];
+    const result = await processGrant(grant(), { db, send: async (email) => (sent.push(email), { id: 'e1' }), now });
+    assert.equal(result, 'sent');
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].idempotencyKey, /^share-change\/g1\/2026-12-01T00:00:00\.000Z\/[0-9a-f]{16}$/);
+    assert.ok(sent[0].headers['List-Unsubscribe']);
+    assert.deepEqual(snapshotWrites(db)[0][1].data.notifiedSnapshot, snapshotOf([thursdayShift], now));
+    const clear = db.writes.find(([, args]) => args.data && args.data.changedAt === null);
+    assert.deepEqual(clear[1].where.changedAt, { lte: grant().changedAt });
+});
+
+test('no difference: no email, the mark is cleared', async () => {
+    const db = fakeDb({ shifts: [thursdayShift] });
+    let sends = 0;
+    const result = await processGrant(grant({ notifiedSnapshot: snapshotOf([thursdayShift], now) }), { db, send: async () => sends++, now });
+    assert.equal(result, 'clean');
+    assert.equal(sends, 0);
+});
+
+test('a share with no snapshot yet gets a baseline, not an email', async () => {
+    const db = fakeDb({ shifts: [thursdayShift] });
+    let sends = 0;
+    assert.equal(await processGrant(grant({ notifiedSnapshot: null }), { db, send: async () => sends++, now }), 'baseline');
+    assert.equal(sends, 0);
+    assert.equal(snapshotWrites(db).length, 1);
+});
+
+test('another run holds the lease: skipped', async () => {
+    const db = fakeDb({ shifts: [thursdayShift], leaseFree: false });
+    assert.equal(await processGrant(grant(), { db, send: async () => assert.fail('sent'), now }), 'busy');
+});
+
+test('the viewer turned these emails off: the snapshot moves on silently', async () => {
+    const db = fakeDb({ shifts: [thursdayShift] });
+    const result = await processGrant(grant({ grantee: { id: 'v1', email: 'p@gmail.com', features: { shareChangeEmails: false }, timeZone: null } }), { db, send: async () => assert.fail('sent'), now });
+    assert.equal(result, 'off');
+    assert.equal(snapshotWrites(db).length, 1);
+});

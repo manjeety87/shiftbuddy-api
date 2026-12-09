@@ -1,5 +1,6 @@
 const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
+const { marksChange } = require('./scheduleChanges');
 
 const createJob = (userId, data) => prisma.job.create({ data: { ...data, userId } });
 
@@ -42,5 +43,6 @@ module.exports = {
     getMyJobs,
     getJobById,
     updateJob,
-    deleteJob,
+    // Its upcoming shifts go with it: the people the schedule is shared with hear about it
+    deleteJob: marksChange(deleteJob),
 };

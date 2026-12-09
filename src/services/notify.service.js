@@ -1,0 +1,168 @@
+const prisma = require('../config/prisma');
+const env = require('../config/env');
+const { send } = require('./email.service');
+const { changeEmail } = require('../emails/changeEmail');
+const { snapshotOf, diffSnapshots, diffHash, isDue, nextAttemptAfter } = require('../domain/scheduleDiff');
+const { resolveFeatures } = require('../domain/features');
+const { stopToken } = require('../utils/emailTokens');
+
+// Change emails to the people a schedule is shared with. State, not events: each share
+// keeps the view its viewer last received (notifiedSnapshot), and a run emails the
+// difference from the schedule now. A failed or missed run is caught by the next one;
+// a lease and Resend's idempotency key stop the same email going twice.
+
+const LEASE_MS = 2 * 60 * 1000;
+const MAX_ATTEMPTS = 5;
+const FALLBACK_ZONE = 'America/Toronto';
+const QUOTA_ERRORS = new Set(['daily_quota_exceeded', 'monthly_quota_exceeded', 'rate_limit_exceeded']);
+
+/** Resend's quota is used up: stop this run; everything stays marked for the next. */
+class QuotaError extends Error {}
+
+const stopUrlFor = (userId, feature) => `${env.WEB_APP_URL}/api/emails/stop?token=${stopToken(userId, feature, env.JWT_ACCESS_SECRET)}`;
+
+/** One-click unsubscribe (RFC 8058): mail apps POST to the link. */
+const unsubscribeHeaders = (url) => ({ 'List-Unsubscribe': `<${url}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });
+
+/** Shares with something waiting: active, a verified viewer, an owner who isn't leaving, not leased, not backing off. */
+const dueGrantFilter = (now) => ({
+    revokedAt: null,
+    changedAt: { not: null },
+    granteeId: { not: null },
+    grantee: { isEmailVerified: true, deletionRequestedAt: null },
+    owner: { deletionRequestedAt: null },
+    AND: [
+        { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+        { OR: [{ sendingUntil: null }, { sendingUntil: { lt: now } }] },
+        { OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] },
+    ],
+});
+
+const grantInclude = {
+    owner: { select: { id: true, name: true, timeZone: true } },
+    grantee: { select: { id: true, email: true, features: true, timeZone: true } },
+};
+
+/** The owner's schedule as the viewer sees it: every future shift. */
+const currentSnapshot = async (db, ownerId, now) =>
+    snapshotOf(await db.shift.findMany({ where: { userId: ownerId, startTime: { gte: now } }, select: { id: true, startTime: true, endTime: true, jobId: true, missedReason: true } }), now);
+
+/**
+ * One share: claim it, compare, and email the difference (or settle it quietly).
+ * Returns 'busy' | 'baseline' | 'clean' | 'off' | 'sent' | 'failed'; throws QuotaError.
+ */
+const processGrant = async (grant, { db = prisma, send: sendEmail = send, now = new Date() } = {}) => {
+    const claimed = await db.shareGrant.updateMany({
+        where: { id: grant.id, OR: [{ sendingUntil: null }, { sendingUntil: { lt: now } }] },
+        data: { sendingUntil: new Date(now.getTime() + LEASE_MS) },
+    });
+    if (claimed.count === 0) return 'busy';
+
+    const current = await currentSnapshot(db, grant.owner.id, now);
+    // Settled: the viewer now has this view; the change mark goes only if no newer change came in meanwhile
+    const settle = async () => {
+        await db.shareGrant.update({ where: { id: grant.id }, data: { notifiedSnapshot: current, notifiedAt: now, sendingUntil: null, sendAttempts: 0, nextAttemptAt: null, lastSendError: null } });
+        await db.shareGrant.updateMany({ where: { id: grant.id, changedAt: { lte: grant.changedAt } }, data: { changedAt: null, firstChangedAt: null } });
+    };
+
+    // A share from before these emails (or its baseline failed): this is where the viewer starts
+    if (!grant.notifiedSnapshot) return settle().then(() => 'baseline');
+
+    const changes = diffSnapshots(grant.notifiedSnapshot, current, now);
+    if (changes.length === 0) return settle().then(() => 'clean');
+    // Turned off: they don't get it, and turning it back on won't send old news
+    if (!resolveFeatures(grant.grantee.features).shareChangeEmails) return settle().then(() => 'off');
+
+    const jobIds = [...new Set(changes.flatMap((change) => [change.shift.j, change.was?.j].filter(Boolean)))];
+    const jobs = await db.job.findMany({ where: { id: { in: jobIds } }, select: { id: true, companyName: true, title: true, color: true } });
+    const stopUrl = stopUrlFor(grant.grantee.id, 'shareChangeEmails');
+    const email = await changeEmail({
+        ownerName: grant.owner.name,
+        changes,
+        jobsById: Object.fromEntries(jobs.map((job) => [job.id, job])),
+        timeZone: grant.grantee.timeZone ?? grant.owner.timeZone ?? FALLBACK_ZONE,
+        webUrl: env.WEB_APP_URL,
+        stopUrl,
+    });
+
+    try {
+        await sendEmail({
+            to: grant.grantee.email,
+            ...email,
+            // The baseline is in the key: the same difference coming back after a revert is news again
+            idempotencyKey: `share-change/${grant.id}/${grant.notifiedAt?.toISOString() ?? 'none'}/${diffHash(changes)}`,
+            headers: unsubscribeHeaders(stopUrl),
+        });
+    } catch (err) {
+        if (QUOTA_ERRORS.has(err.resendName)) {
+            await db.shareGrant.update({ where: { id: grant.id }, data: { sendingUntil: null } });
+            throw new QuotaError(err.message);
+        }
+        const attempts = (grant.sendAttempts ?? 0) + 1;
+        const givingUp = attempts >= MAX_ATTEMPTS && err.resendName === 'validation_error';
+        await db.shareGrant.update({
+            where: { id: grant.id },
+            data: { sendingUntil: null, sendAttempts: attempts, nextAttemptAt: nextAttemptAfter(attempts, now), lastSendError: String(err.message).slice(0, 500), ...(givingUp && { changedAt: null, firstChangedAt: null }) },
+        });
+        console.error(`Change email for share ${grant.id} failed (attempt ${attempts}):`, err.message);
+        return 'failed';
+    }
+    await settle();
+    return 'sent';
+};
+
+/** Every share whose wait is over, one at a time. A quota error ends the run. */
+const sendChangeEmails = async (now = new Date(), deps = {}) => {
+    const db = deps.db ?? prisma;
+    const waiting = await db.shareGrant.findMany({ where: dueGrantFilter(now), include: grantInclude, orderBy: { changedAt: 'asc' } });
+    const tally = { sent: 0, clean: 0, failed: 0, quota: false };
+    for (const grant of waiting.filter((item) => isDue(item, now))) {
+        try {
+            const result = await processGrant(grant, { ...deps, db, now });
+            if (result === 'sent') tally.sent++;
+            else if (result === 'failed') tally.failed++;
+            else tally.clean++;
+        } catch (err) {
+            if (err instanceof QuotaError) {
+                tally.quota = true;
+                console.warn('Resend quota reached: the rest of the change emails wait for the next run.');
+                break;
+            }
+            console.error(`Change email for share ${grant.id} failed:`, err.message);
+        }
+    }
+    if (tally.sent) console.info(`Change emails sent: ${tally.sent}`);
+    return tally;
+};
+
+/** Where a new share's viewer starts: the schedule as it is now (so the first email lists only real changes). */
+const takeBaseline = async (grantId, ownerId, now = new Date()) => {
+    const current = await currentSnapshot(prisma, ownerId, now);
+    await prisma.shareGrant.update({ where: { id: grantId }, data: { notifiedSnapshot: current, notifiedAt: now } });
+};
+
+/**
+ * The safety net: every active, linked share whose viewer's view differs from the
+ * schedule (or that has no view yet) is marked as if changed 10 minutes ago, so the
+ * next run settles it. Catches a change whose mark never made it.
+ */
+const reconcileAll = async (now = new Date()) => {
+    const grants = await prisma.shareGrant.findMany({
+        where: { revokedAt: null, changedAt: null, granteeId: { not: null }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+        select: { id: true, ownerId: true, notifiedSnapshot: true },
+    });
+    const byOwner = new Map();
+    let marked = 0;
+    for (const grant of grants) {
+        if (!byOwner.has(grant.ownerId)) byOwner.set(grant.ownerId, await currentSnapshot(prisma, grant.ownerId, now));
+        const stale = !grant.notifiedSnapshot || diffSnapshots(grant.notifiedSnapshot, byOwner.get(grant.ownerId), now).length > 0;
+        if (!stale) continue;
+        const at = new Date(now.getTime() - 10 * 60 * 1000);
+        await prisma.shareGrant.updateMany({ where: { id: grant.id, changedAt: null }, data: { changedAt: at, firstChangedAt: at } });
+        marked++;
+    }
+    if (marked) console.info(`Reconcile: ${marked} share(s) out of date, queued`);
+    return marked;
+};
+
+module.exports = { dueGrantFilter, processGrant, sendChangeEmails, takeBaseline, reconcileAll, QuotaError, stopUrlFor, unsubscribeHeaders };
