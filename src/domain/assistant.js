@@ -280,6 +280,23 @@ const REPLY_IN = {
     hindi: 'Their last message is Hindi in Devanagari: reply in Devanagari.',
 };
 
+/**
+ * One line per turn for the logs: how long, how many model steps, which tools, what card
+ * or save came of it, and the language. Never the words or anything in them (addresses,
+ * names): this is for seeing how well the assistant does, not what people said.
+ */
+const turnLog = ({ message, started, steps, tools, result, error }) => ({
+    event: 'assistant_turn',
+    ms: Date.now() - started,
+    steps,
+    tools,
+    lang: languageOf(message),
+    card: result?.pending?.type ?? null,
+    saved: result?.saved?.type ?? null,
+    actions: (result?.actions ?? []).map((action) => action.type),
+    ...(error && { error }),
+});
+
 const PAST_SLOTS = 10;
 
 /**
@@ -491,4 +508,4 @@ const assistantTools = (features) => [
     ),
 ];
 
-module.exports = { contextShifts, inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools };
+module.exports = { turnLog, contextShifts, inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools };

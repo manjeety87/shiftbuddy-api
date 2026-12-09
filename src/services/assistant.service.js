@@ -10,7 +10,7 @@ const memoryService = require('./assistantMemory.service');
 const timesheetService = require('./timesheet.service');
 const { NOT_MISSED } = require('../constants/shifts');
 const { ASSISTANT_TURN_BUDGET_MS, TRANSCRIBE_BUDGET_MS, MAX_ASSISTANT_MESSAGE, MAX_ASSISTANT_STEPS, CONTEXT_DAYS_BEFORE, CONTEXT_DAYS_AFTER, MAX_CONTEXT_SHIFTS, MAX_LOOKUP_DAYS, MAX_LOOKUP_SHIFTS } = require('../constants/assistant');
-const { contextShifts, inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools } = require('../domain/assistant');
+const { turnLog, contextShifts, inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools } = require('../domain/assistant');
 const { jobName } = require('../domain/jobLabels');
 const { overlaps } = require('../domain/shifts');
 const { resolveFeatures } = require('../domain/features');
@@ -544,7 +544,19 @@ const wordsOf = (allParts) => {
  * and what was saved. A plain "yes"/"no" to a waiting card skips the model;
  * everything else is one to MAX_ASSISTANT_STEPS model calls (look up, then act).
  */
-const respond = async (userId, { message, history, pending, page, timeZone }) => {
+const respond = async (userId, input) => {
+    const trace = { started: Date.now(), steps: 0, tools: [] };
+    try {
+        const result = await respondTurn(userId, input, trace);
+        console.info(JSON.stringify(turnLog({ message: input.message, ...trace, result })));
+        return result;
+    } catch (err) {
+        console.info(JSON.stringify(turnLog({ message: input.message, ...trace, error: err.statusCode ?? 'failed' })));
+        throw err;
+    }
+};
+
+const respondTurn = async (userId, { message, history, pending, page, timeZone }, trace) => {
     const now = new Date();
     const context = await loadContext(userId, now, timeZone);
     const keepPending = async () => (pending ? cardFor(userId, context, pending).catch(() => null) : null);
@@ -592,7 +604,9 @@ const respond = async (userId, { message, history, pending, page, timeZone }) =>
     const deadline = Date.now() + ASSISTANT_TURN_BUDGET_MS;
     for (let step = 0; step < MAX_ASSISTANT_STEPS; step++) {
         const response = await generateWithFallback(request, { ...GEMINI_MESSAGES, deadline });
+        trace.steps++;
         const calls = response.functionCalls ?? [];
+        trace.tools.push(...calls.map((call) => call.name));
         if (calls.length === 0) {
             return { reply: response.text?.trim() || 'Sorry, I didn’t catch that — say it again?', speech: null, pending: null, actions: [], saved: null };
         }

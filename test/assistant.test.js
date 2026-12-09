@@ -303,3 +303,15 @@ test('a spoken yes says when clashing shifts were skipped', () => {
     assert.match(quickReplySpeech('haan kardo', { type: 'addShifts', count: 3, skipped: 1 }), /क्लैश/);
     assert.equal(quickReplyText('yes', { type: 'addShifts', count: 2, skipped: 0 }), 'Done, 2 shifts added.');
 });
+
+test('a turn log line says what happened, never what was said', () => {
+    const { turnLog } = require('../src/domain/assistant');
+    const line = turnLog({ message: 'share my schedule with priya@gmail.com', started: Date.now() - 1500, steps: 2, tools: ['find_shifts', 'share_schedule'], result: { reply: 'Share with priya@gmail.com?', pending: { type: 'shareSchedule', email: 'priya@gmail.com' }, saved: null, actions: [] } });
+    const text = JSON.stringify(line);
+    assert.equal(line.event, 'assistant_turn');
+    assert.equal(line.lang, 'english');
+    assert.equal(line.card, 'shareSchedule');
+    assert.deepEqual(line.tools, ['find_shifts', 'share_schedule']);
+    assert.ok(line.ms >= 1500);
+    assert.doesNotMatch(text, /priya|schedule with/);
+});
