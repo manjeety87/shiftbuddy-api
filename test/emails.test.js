@@ -110,3 +110,10 @@ test('dark mode keeps the tiles filled and the grey text readable', async () => 
     assert.match(html, /\.sb-soft[^{]*\{[^}]*color:\s*#a8a499/);
     assert.match(html, /class="[^"]*sb-soft[^"]*"[\s\S]*grey lede/);
 });
+
+test('plain text shows an address as typed, not as HTML codes', async () => {
+    const { inviteEmail } = require('../src/emails/inviteEmail');
+    const email = await inviteEmail({ ownerName: 'Riya', hasAccount: false, duration: 'week', expiresAt: null, email: "o'neil&co@example.com", webUrl: 'https://app.example.com' });
+    assert.match(email.text, /Use this address, o'neil&co@example\.com, so/);
+    assert.match(email.html, /o&#39;neil&amp;co@example\.com/);
+});

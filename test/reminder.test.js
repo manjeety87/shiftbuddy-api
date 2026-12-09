@@ -70,3 +70,14 @@ test('reminder evenings: Tuesday 23:00 UTC to Thursday 08:00 UTC', () => {
     assert.equal(reminderWindow(new Date('2026-12-10T08:00:00Z')), false);
     assert.equal(reminderWindow(new Date('2026-12-07T23:30:00Z')), false); // Monday evening
 });
+
+test('reminder tiles fit a phone: no month line, no fixed tile width', async () => {
+    const range = nextWeekRange(ZONE, local('2026-12-08T20:00'));
+    const email = await reminderEmail({ range, webUrl: 'https://app.example.com', stopUrl: 'https://app.example.com/api/emails/stop?token=t' });
+    const tiles = email.html.match(/<td class="sb-tile"[^>]*>.*?<\/td>/g);
+    assert.equal(tiles.length, 7);
+    for (const tile of tiles) {
+        assert.doesNotMatch(tile, /December|Dec/);
+        assert.doesNotMatch(tile, /width:52px/);
+    }
+});

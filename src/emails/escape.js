@@ -3,4 +3,9 @@ const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ENTITIES[char]);
 
-module.exports = { escapeHtml };
+const DECODED = Object.fromEntries(Object.entries(ENTITIES).map(([char, entity]) => [entity, char]));
+
+/** Our copy as plain text: tags dropped, escaped characters back to themselves. */
+const htmlToText = (html) => String(html).replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot|#39);/g, (entity) => DECODED[entity]);
+
+module.exports = { escapeHtml, htmlToText };

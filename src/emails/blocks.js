@@ -1,4 +1,4 @@
-const { escapeHtml: e } = require('./escape');
+const { escapeHtml: e, htmlToText } = require('./escape');
 const { COLORS } = require('./theme');
 
 // The pieces an email is built from. Each returns its MJML (for the HTML part) and its
@@ -8,7 +8,8 @@ const KIND_TEXT = { changed: 'New time', added: 'Added', removed: 'Removed', mis
 const KIND_COLOR = { changed: COLORS.soft, added: COLORS.sage, removed: COLORS.danger, missed: COLORS.soft };
 
 const tile = (day, borderColor, dashed = false) =>
-    `<td class="sb-tile" style="width:52px;padding:7px 0 8px;text-align:center;background:${dashed ? 'transparent' : COLORS.page};border-radius:10px;${
+    // Dashed (empty-week) tiles share the row's width: seven fixed tiles don't fit a phone
+    `<td class="sb-tile" style="${dashed ? '' : 'width:52px;'}padding:7px 0 8px;text-align:center;background:${dashed ? 'transparent' : COLORS.page};border-radius:10px;${
         dashed ? `border:1.5px dashed ${COLORS.line};` : `border-left:4px solid ${e(borderColor)};`
     }">` +
     `<div class="sb-soft" style="font-size:12px;line-height:16px;color:${COLORS.soft};">${e(day.weekday)}</div>` +
@@ -61,7 +62,8 @@ const facts = (rows) => ({
 const emptyWeek = (days) => ({
     mjml:
         `<mj-table padding="0 0 20px" cellpadding="0" table-layout="fixed"><tr>` +
-        days.map((day, index) => tile(day, null, true) + (index < days.length - 1 ? '<td style="width:6px;"></td>' : '')).join('') +
+        // No month line: the sentence above names the week, and a month doesn't fit a narrow tile
+        days.map((day, index) => tile({ ...day, month: null }, null, true) + (index < days.length - 1 ? '<td style="width:6px;"></td>' : '')).join('') +
         '</tr></mj-table>',
     text: [`Nothing yet for ${days.map((day) => `${day.weekday} ${day.day}`).join(', ')}.`],
 });
@@ -80,13 +82,13 @@ const codeTiles = (code) => ({
 /** Paragraphs of our own copy (may hold <strong>); never pass a person's words here unescaped. */
 const paragraphs = (texts) => ({
     mjml: texts.map((html) => `<mj-text padding="0 0 14px" font-size="15px" line-height="23px" css-class="sb-ink">${html}</mj-text>`).join(''),
-    text: texts.map((html) => html.replace(/<[^>]+>/g, '')),
+    text: texts.map(htmlToText),
 });
 
 /** A small grey line under the button: a tip or a detail. */
 const note = (html) => ({
     mjml: `<mj-text padding="14px 0 0" font-size="13px" line-height="20px" color="${COLORS.soft}" css-class="sb-soft">${html}</mj-text>`,
-    text: [html.replace(/<[^>]+>/g, '')],
+    text: [htmlToText(html)],
     afterButton: true,
 });
 
