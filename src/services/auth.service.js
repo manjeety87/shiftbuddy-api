@@ -9,7 +9,7 @@ const { addScheduledHours } = require('./timesheet.service');
 const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
 const { MAX_CODE_ATTEMPTS, generateCode, hashCode, codeExpiry, codeMatches } = require('../utils/oneTimeCode');
-const { sendPasswordResetEmail, sendVerificationEmail, sendAccountRestoredEmail } = require('./email.service');
+const { sendPasswordResetEmail, sendVerificationEmail, sendAccountRestoredEmail, sendWelcomeEmail } = require('./email.service');
 const { startSession, rotateSession, endSession, endAllSessionsQuery } = require('./session.service');
 const { generateRestoreToken, verifyRestoreToken } = require('../utils/token');
 const { purgeDateFor, purgeCutoff } = require('../domain/account');
@@ -40,6 +40,11 @@ const toPublicUser = (user) => ({
             ? { address: user.homeAddress, latitude: user.homeLatitude, longitude: user.homeLongitude }
             : null,
 });
+
+/** The welcome email, once: when an account's email is first verified (`welcomedAt` is set in the same update). */
+const welcome = (user) => {
+    sendWelcomeEmail(user.email, user.name, user.id).catch((err) => console.error('Welcome email not sent:', err.message));
+};
 
 const signIn = async (user, context) => ({ user: toPublicUser(user), ...(await startSession(user, context)) });
 
@@ -116,8 +121,9 @@ const signInWithProvider = async ({ email, providerField, providerId, name, avat
 
     if (!existing) {
         const user = await prisma.user.create({
-            data: { email, name: name || email.split('@')[0], avatarUrl, isEmailVerified: true, [providerField]: providerId },
+            data: { email, name: name || email.split('@')[0], avatarUrl, isEmailVerified: true, welcomedAt: new Date(), [providerField]: providerId },
         });
+        welcome(user);
         return signIn(user, context);
     }
 
@@ -133,11 +139,13 @@ const signInWithProvider = async ({ email, providerField, providerId, name, avat
                 [providerField]: existing[providerField] ?? providerId,
                 avatarUrl: existing.avatarUrl ?? avatarUrl,
                 isEmailVerified: true,
+                ...(!existing.welcomedAt && { welcomedAt: new Date() }),
                 ...(takeover && { password: null, refreshToken: null }),
             },
         }),
         ...(takeover ? [endAllSessionsQuery(existing.id)] : []),
     ]);
+    if (!existing.welcomedAt) welcome(user);
     return signIn(user, context);
 };
 
@@ -273,8 +281,9 @@ const verifyEmail = async (userId, { code }) => {
 
     const verified = await prisma.user.update({
         where: { id: userId },
-        data: { isEmailVerified: true, emailVerificationCode: null, emailVerificationExpiry: null, emailVerificationAttempts: 0 },
+        data: { isEmailVerified: true, emailVerificationCode: null, emailVerificationExpiry: null, emailVerificationAttempts: 0, ...(!user.welcomedAt && { welcomedAt: new Date() }) },
     });
+    if (!user.welcomedAt) welcome(verified);
     return toPublicUser(verified);
 };
 

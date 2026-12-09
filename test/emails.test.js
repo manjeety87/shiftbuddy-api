@@ -67,3 +67,39 @@ test('no quote inside a style attribute cuts the email short (the font list)', a
     // Every style="…" must close on its own semicolon-separated values, never on a quote inside a font name
     assert.ok(!/style="[^"]*font-family:[^";]*"[A-Za-z]/.test(html), 'a double-quoted font name ends a style attribute early');
 });
+
+const { mayEmail } = require('../src/emails/policy');
+const { verificationEmail, resetEmail, deletionEmail, restoredEmail, welcomeEmail } = require('../src/emails/accountEmails');
+
+test('mayEmail: production sends, dev only to the allowlist, reserved domains never', () => {
+    const prod = { isProduction: true, EMAIL_ALLOWLIST: [] };
+    const dev = { isProduction: false, EMAIL_ALLOWLIST: ['mann@example.com'] };
+    assert.equal(mayEmail('someone@gmail.com', prod), true);
+    assert.equal(mayEmail('tester@test.local', prod), false);
+    assert.equal(mayEmail('someone@gmail.com', dev), false);
+    assert.equal(mayEmail('Mann@Example.com', dev), true);
+});
+
+test('verification email shows the code in tiles and the 10-minute expiry', async () => {
+    const { subject, html, text } = await verificationEmail('482913');
+    assert.equal(subject, 'Verify your ShiftBuddy email');
+    for (const digit of '482913') assert.match(html, new RegExp(`>\\s*${digit}\\s*<`));
+    assert.match(text, /482913/);
+    assert.match(text, /10 minutes/);
+});
+
+test('every account email renders on the template', async () => {
+    for (const email of [await resetEmail('123456'), await deletionEmail(new Date('2027-01-08T00:00:00Z')), await restoredEmail()]) {
+        assert.match(email.html, /ShiftBuddy/);
+        assert.ok(email.subject && email.text);
+    }
+    assert.match((await deletionEmail(new Date('2027-01-08T00:00:00Z'))).text, /January 8, 2027/);
+});
+
+test('welcome email names the person and links to WEB_APP_URL/home', async () => {
+    const { subject, html, text } = await welcomeEmail({ name: 'Mann <3', webUrl: 'https://app.example.com' });
+    assert.match(subject, /Welcome to ShiftBuddy/);
+    assert.match(html, /Mann &lt;3/);
+    assert.match(html, /href="https:\/\/app\.example\.com\/home"/);
+    assert.match(text, /https:\/\/app\.example\.com\/home/);
+});

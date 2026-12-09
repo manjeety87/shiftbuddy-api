@@ -39,6 +39,14 @@ const schema = z.object({
     GEMINI_MODELS: list,
     GEMINI_MODEL: z.string().optional(),
     RESEND_API_KEY: z.string().optional(),
+    // The web app, for the buttons in emails ("View schedule", "Add shifts")
+    WEB_APP_URL: z.string().url().default('http://localhost:3000').transform((url) => url.replace(/\/+$/, '')),
+    // cron-job.org sends this in X-Tick-Secret to POST /internal/tick; unset = the route is off
+    TICK_SECRET: z.string().min(32).optional(),
+    // The email jobs (change emails, reminders): on by default only in production
+    EMAIL_JOBS: z.enum(['on', 'off']).optional(),
+    // Outside production, the only addresses that get mail (everything else is logged)
+    EMAIL_ALLOWLIST: list,
     API_CONTACT_EMAIL: z.string().default('shiftbuddy-app'),
     API_DOCS: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
     // Multiplies every rate limit, for the web app's browser tests: all their accounts sign in
@@ -65,4 +73,5 @@ module.exports = Object.freeze({
     isProduction: env.NODE_ENV === 'production',
     rateLimitScale: env.NODE_ENV === 'production' ? 1 : env.RATE_LIMIT_SCALE,
     corsAllowsAnyOrigin: env.CORS_ORIGIN.length === 0 || env.CORS_ORIGIN.includes('*'),
+    emailJobsOn: env.EMAIL_JOBS ? env.EMAIL_JOBS === 'on' : env.NODE_ENV === 'production',
 });

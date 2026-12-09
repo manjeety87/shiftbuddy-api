@@ -44,6 +44,8 @@ model User {
   // signing in within the grace period (domain/account.js) offers to restore it,
   // after that account.service erases it for good.
   deletionRequestedAt DateTime?
+  // The welcome email went out (once, when the email was first verified)
+  welcomedAt          DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
