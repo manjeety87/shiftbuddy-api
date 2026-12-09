@@ -46,7 +46,8 @@ if (env.isDevelopment) {
     app.use(morgan('dev'));
 }
 
-app.get('/health', (req, res) => {
+// Also under /api, where the web app's proxy reaches it (the web app's own host can check a deploy)
+app.get(['/health', '/api/health'], (req, res) => {
     // Outside production it also says what's wrong with the setup, for the web app to show
     const setup = env.isProduction ? undefined : { database: setupChecks.status.database, problems: setupChecks.status.problems };
     // The deployed commit (Render sets RENDER_GIT_COMMIT): shows which code a deploy put live
