@@ -170,3 +170,15 @@ test('prompt: this week and next as dates, with the days already over', () => {
     const prompt = buildSystemPrompt({ name: 'Sam', now: at('2026-11-06T12:00'), timeZone: ZONE, page: 'home', jobs: [boathouse], shifts: [], pendingText: 'none', features: { timesheet: true } });
     assert.match(prompt, /This week: Mon 2 Nov – Sun 8 Nov \(Monday–Thursday already over\)\. Next week: Mon 9 Nov – Sun 15 Nov\./);
 });
+
+test('a turn with one Hinglish part keeps its Devanagari copy; the other parts are read as written', () => {
+    const { wordsOf } = require('../src/services/assistant.service');
+    const words = wordsOf([
+        { reply: 'Theek hai, shift add kar di.', speech: 'ठीक है, शिफ्ट ऐड कर दी।' },
+        { reply: 'That shift overlaps your Boathouse shift.', speech: null },
+    ]);
+    assert.equal(words.reply, 'Theek hai, shift add kar di. That shift overlaps your Boathouse shift.');
+    assert.equal(words.speech, 'ठीक है, शिफ्ट ऐड कर दी। That shift overlaps your Boathouse shift.');
+    // No Devanagari anywhere: nothing to read differently
+    assert.equal(wordsOf([{ reply: 'Done.', speech: null }]).speech, null);
+});

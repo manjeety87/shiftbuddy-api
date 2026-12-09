@@ -471,14 +471,15 @@ const TOOLS = {
 const devanagariOnly = (speech) => (speech && languageOf(speech) === 'hindi' ? speech : null);
 
 /**
- * The turn's words: the reply, and the Devanagari copy only when every part has one
- * (else the voice reads the reply). Two tool calls with the same reply say it once.
+ * The turn's words: the reply, and what the voice reads. When any part has a Devanagari
+ * copy, the Hindi voice reads the whole turn: those parts in Devanagari, the rest (our
+ * own lines, in English) as written. Two tool calls with the same reply say it once.
  */
 const wordsOf = (allParts) => {
     const parts = allParts.filter((part, index) => allParts.findIndex((other) => other.reply === part.reply) === index);
     return {
         reply: parts.map((part) => part.reply).join(' ') || 'Done.',
-        speech: parts.length > 0 && parts.every((part) => part.speech) ? parts.map((part) => part.speech).join(' ') : null,
+        speech: parts.some((part) => part.speech) ? parts.map((part) => part.speech ?? part.reply).join(' ') : null,
     };
 };
 
@@ -632,4 +633,4 @@ const respondToVoice = async (userId, { audio, mimeType, ...turn }) => {
     return { heard, ...(await respond(userId, { ...turn, message: heard })) };
 };
 
-module.exports = { respond, respondToVoice, transcribeRecording, confirmProposal };
+module.exports = { respond, respondToVoice, transcribeRecording, confirmProposal, wordsOf };
