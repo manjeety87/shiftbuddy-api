@@ -106,3 +106,25 @@ test('the viewer turned these emails off: the snapshot moves on silently', async
     assert.equal(result, 'off');
     assert.equal(snapshotWrites(db).length, 1);
 });
+
+const { inviteEmail } = require('../src/emails/inviteEmail');
+
+test('invite never lists shifts', async () => {
+    const email = await inviteEmail({ ownerName: 'Mann', hasAccount: true, duration: 'month', expiresAt: new Date('2027-01-08T12:00:00Z'), email: 'priya@gmail.com', webUrl: 'https://app.example.com' });
+    assert.equal(email.subject, 'Mann shared their schedule with you');
+    assert.match(email.text, /For: 1 month, until 8 Jan/);
+    assert.match(email.html, /href="https:\/\/app\.example\.com\/sharing"/);
+    assert.ok(!/AM|PM|Boathouse/.test(email.text), 'no shift details in an invite');
+});
+
+test('invite for someone without an account says to sign up with this address and links to /register?email=', async () => {
+    const email = await inviteEmail({ ownerName: 'Mann', hasAccount: false, duration: 'week', expiresAt: new Date('2026-12-16T12:00:00Z'), email: 'priya+work@gmail.com', webUrl: 'https://app.example.com' });
+    assert.match(email.html, /Create your account/);
+    assert.match(email.html, /href="https:\/\/app\.example\.com\/register\?email=priya%2Bwork%40gmail\.com"/);
+    assert.match(email.text, /Use this address, priya\+work@gmail\.com, so the schedule finds you/);
+});
+
+test('invite shows "Until <owner> stops sharing" when it never expires', async () => {
+    const email = await inviteEmail({ ownerName: 'Mann', hasAccount: true, duration: 'forever', expiresAt: null, email: 'p@gmail.com', webUrl: 'https://x' });
+    assert.match(email.text, /For: Until Mann stops sharing/);
+});

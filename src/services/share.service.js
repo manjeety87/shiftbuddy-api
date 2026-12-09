@@ -1,6 +1,7 @@
 const prisma = require('../config/prisma');
 const { NOT_MISSED } = require('../constants/shifts');
 const ApiError = require('../utils/ApiError');
+const { takeBaseline, sendInvite } = require('./notify.service');
 
 // "Let someone see my shifts." Every read of another person's schedule goes
 // through viewableGrantWhere() — expiry, revocation and "is this really their
@@ -67,7 +68,7 @@ const listOutgoing = async (ownerId) => {
 /** Share with an email for a week, a month, or until revoked. Sharing again with the same person updates the duration. */
 const createShare = async (ownerId, { email, duration }) => {
     const inviteEmail = normalizeEmail(email);
-    const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { email: true } });
+    const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { email: true, name: true } });
     if (!owner) throw new ApiError(401, 'User no longer exists');
     if (owner.email === inviteEmail) throw new ApiError(400, 'You can’t share your shifts with yourself');
 
@@ -87,6 +88,15 @@ const createShare = async (ownerId, { email, duration }) => {
             data: { ownerId, inviteEmail, granteeId: grantee?.id ?? null, expiresAt },
             include: { grantee: { select: { name: true } } },
         });
+
+    if (!existing) {
+        // The viewer starts from the schedule as it is now, so the first change email lists only real changes
+        await takeBaseline(grant.id, ownerId).catch((err) => console.error('Share baseline not taken:', err.message));
+        // Not awaited: the share stands whether or not the email goes
+        sendInvite({ grantId: grant.id, ownerId, ownerName: owner.name, email: inviteEmail, hasAccount: Boolean(account?.isEmailVerified), duration, expiresAt }).catch((err) =>
+            console.error('Invite email not sent:', err.message)
+        );
+    }
     return toOutgoing(grant);
 };
 

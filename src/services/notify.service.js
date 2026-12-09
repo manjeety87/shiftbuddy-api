@@ -2,6 +2,7 @@ const prisma = require('../config/prisma');
 const env = require('../config/env');
 const { send } = require('./email.service');
 const { changeEmail } = require('../emails/changeEmail');
+const { inviteEmail } = require('../emails/inviteEmail');
 const { snapshotOf, diffSnapshots, diffHash, isDue, nextAttemptAfter } = require('../domain/scheduleDiff');
 const { resolveFeatures } = require('../domain/features');
 const { stopToken } = require('../utils/emailTokens');
@@ -14,6 +15,8 @@ const { stopToken } = require('../utils/emailTokens');
 const LEASE_MS = 2 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const FALLBACK_ZONE = 'America/Toronto';
+const INVITES_PER_DAY = 10; // per owner: nobody can spend the shared daily quota on invites
+const DAY_MS = 24 * 60 * 60 * 1000;
 const QUOTA_ERRORS = new Set(['daily_quota_exceeded', 'monthly_quota_exceeded', 'rate_limit_exceeded']);
 
 /** Resend's quota is used up: stop this run; everything stays marked for the next. */
@@ -142,6 +145,22 @@ const takeBaseline = async (grantId, ownerId, now = new Date()) => {
 };
 
 /**
+ * The invite for a share that just started. At most INVITES_PER_DAY per owner; a share
+ * is created whether or not its invite goes. Returns whether it was sent.
+ */
+const sendInvite = async ({ grantId, ownerId, ownerName, email, hasAccount, duration, expiresAt }, now = new Date()) => {
+    const sentToday = await prisma.shareGrant.count({ where: { ownerId, inviteSentAt: { gte: new Date(now.getTime() - DAY_MS) } } });
+    if (sentToday >= INVITES_PER_DAY) {
+        console.warn(`Invite for share ${grantId} not sent: ${INVITES_PER_DAY} invites already today`);
+        return false;
+    }
+    const built = await inviteEmail({ ownerName, hasAccount, duration, expiresAt, email, webUrl: env.WEB_APP_URL });
+    await send({ to: email, ...built, idempotencyKey: `share-invite/${grantId}` });
+    await prisma.shareGrant.update({ where: { id: grantId }, data: { inviteSentAt: now } });
+    return true;
+};
+
+/**
  * The safety net: every active, linked share whose viewer's view differs from the
  * schedule (or that has no view yet) is marked as if changed 10 minutes ago, so the
  * next run settles it. Catches a change whose mark never made it.
@@ -165,4 +184,4 @@ const reconcileAll = async (now = new Date()) => {
     return marked;
 };
 
-module.exports = { dueGrantFilter, processGrant, sendChangeEmails, takeBaseline, reconcileAll, QuotaError, stopUrlFor, unsubscribeHeaders };
+module.exports = { dueGrantFilter, processGrant, sendChangeEmails, takeBaseline, sendInvite, reconcileAll, QuotaError, stopUrlFor, unsubscribeHeaders };
