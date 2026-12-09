@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { changeEmail } = require('../src/emails/changeEmail');
-const { dueGrantFilter, processGrant, QuotaError } = require('../src/services/notify.service');
+const { dueGrantFilter, processGrant, sendChangeEmails, QuotaError } = require('../src/services/notify.service');
 const { snapshotOf } = require('../src/domain/scheduleDiff');
 
 const now = new Date('2026-12-09T15:00:00Z');
@@ -30,16 +30,22 @@ test('dueGrantFilter excludes revoked and expired', () => {
 });
 
 /** A stand-in for Prisma that records every write. */
-const fakeDb = ({ shifts = [], leaseFree = true } = {}) => {
+const fakeDb = ({ shifts = [], leaseFree = true, jobs = [boathouse], grants = [], shiftError = null } = {}) => {
     const writes = [];
     return {
         writes,
         shareGrant: {
             updateMany: async (args) => (writes.push(['updateMany', args]), { count: leaseFree ? 1 : 0 }),
             update: async (args) => (writes.push(['update', args]), {}),
+            findMany: async () => grants,
         },
-        shift: { findMany: async () => shifts },
-        job: { findMany: async () => [boathouse] },
+        shift: {
+            findMany: async () => {
+                if (shiftError) throw shiftError;
+                return shifts;
+            },
+        },
+        job: { findMany: async () => jobs },
     };
 };
 const thursdayShift = { id: 'a', startTime: new Date(thuEvening.s), endTime: new Date(thuEvening.e), jobId: 'boathouse', missedReason: null };
@@ -155,4 +161,33 @@ test('an address with an unverified account is told to sign in, not to create an
     assert.equal(inviteAudience(null), 'new');
     assert.equal(inviteAudience({ isEmailVerified: false }), 'account');
     assert.equal(inviteAudience({ isEmailVerified: true }), 'account');
+});
+
+test('a change that lands during the send starts its own hour cap, not the old one', async () => {
+    const db = fakeDb({ shifts: [thursdayShift] });
+    await processGrant(grant(), { db, send: async () => ({ id: 'e1' }), now });
+    const restart = db.writes.find(([, args]) => args.where?.changedAt?.gt);
+    assert.ok(restart, 'expected a write for a newer change');
+    assert.deepEqual(restart[1].where.changedAt, { gt: grant().changedAt });
+    assert.deepEqual(restart[1].data, { firstChangedAt: now });
+});
+
+test('the idempotency key follows what the email says: a renamed job is a new email', async () => {
+    const keys = [];
+    for (const jobs of [[boathouse], [{ ...boathouse, companyName: 'Boathouse Kitsilano' }]]) {
+        const db = fakeDb({ shifts: [thursdayShift], jobs });
+        await processGrant(grant(), { db, send: async (email) => (keys.push(email.idempotencyKey), { id: 'e1' }), now });
+    }
+    assert.notEqual(keys[0], keys[1]);
+});
+
+test('an error before the send backs off instead of retrying every run', async () => {
+    const db = fakeDb({ grants: [grant()], shiftError: new Error('connection reset') });
+    const tally = await sendChangeEmails(now, { db, send: async () => ({ id: 'e1' }) });
+    assert.equal(tally.failed, 1);
+    const backoff = db.writes.find(([, args]) => args.data && args.data.sendAttempts === 1);
+    assert.ok(backoff, 'expected the attempt to be recorded');
+    assert.equal(backoff[1].data.nextAttemptAt.toISOString(), new Date(now.getTime() + 60000).toISOString());
+    assert.equal(backoff[1].data.sendingUntil, null);
+    assert.match(backoff[1].data.lastSendError, /connection reset/);
 });

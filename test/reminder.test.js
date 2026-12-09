@@ -62,12 +62,13 @@ test('reminder email: seven empty days, the button to add shifts, the stop link'
 
 const { reminderWindow } = require('../src/services/notify.service');
 
-test('reminder evenings: Tuesday 23:00 UTC to Thursday 08:00 UTC', () => {
+test('reminder evenings: Tuesday 23:00 UTC to Thursday 09:00 UTC', () => {
     assert.equal(reminderWindow(new Date('2026-12-08T22:59:00Z')), false); // Tue, before 6 PM Newfoundland
     assert.equal(reminderWindow(new Date('2026-12-08T23:00:00Z')), true);
     assert.equal(reminderWindow(new Date('2026-12-09T07:30:00Z')), true); // Tue 11:30 PM Pacific
     assert.equal(reminderWindow(new Date('2026-12-10T07:59:00Z')), true); // Wed late, Pacific
-    assert.equal(reminderWindow(new Date('2026-12-10T08:00:00Z')), false);
+    assert.equal(reminderWindow(new Date('2026-12-10T08:30:00Z')), true); // Wed 11:30 PM Alaska
+    assert.equal(reminderWindow(new Date('2026-12-10T09:00:00Z')), false);
     assert.equal(reminderWindow(new Date('2026-12-07T23:30:00Z')), false); // Monday evening
 });
 

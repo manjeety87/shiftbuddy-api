@@ -6,7 +6,8 @@ const { changeEmail } = require('../emails/changeEmail');
 const { inviteEmail, inviteAudience } = require('../emails/inviteEmail');
 const { reminderEmail } = require('../emails/reminderEmail');
 const { reminderSlot, nextWeekRange, isNorthAmerica } = require('../domain/reminder');
-const { snapshotOf, diffSnapshots, diffHash, isDue, nextAttemptAfter } = require('../domain/scheduleDiff');
+const { createHash } = require('node:crypto');
+const { snapshotOf, diffSnapshots, isDue, nextAttemptAfter } = require('../domain/scheduleDiff');
 const { resolveFeatures } = require('../domain/features');
 const { stopToken } = require('../utils/emailTokens');
 
@@ -24,6 +25,9 @@ const QUOTA_ERRORS = new Set(['daily_quota_exceeded', 'monthly_quota_exceeded', 
 
 /** Resend's quota is used up: stop this run; everything stays marked for the next. */
 class QuotaError extends Error {}
+
+/** A short fingerprint of what an email says. */
+const contentHash = ({ subject, text }) => createHash('sha256').update(`${subject}\n${text}`).digest('hex').slice(0, 16);
 
 const stopUrlFor = (userId, feature) => `${env.WEB_APP_URL}/api/emails/stop?token=${stopToken(userId, feature, env.JWT_ACCESS_SECRET)}`;
 
@@ -70,6 +74,8 @@ const processGrant = async (grant, { db = prisma, send: sendEmail = send, now = 
     const settle = async () => {
         await db.shareGrant.update({ where: { id: grant.id }, data: { notifiedSnapshot: current, notifiedAt: now, sendingUntil: null, sendAttempts: 0, nextAttemptAt: null, lastSendError: null } });
         await db.shareGrant.updateMany({ where: { id: grant.id, changedAt: { lte: grant.changedAt } }, data: { changedAt: null, firstChangedAt: null } });
+        // A change that came in meanwhile is a new burst: its hour cap starts now, not with the old burst
+        await db.shareGrant.updateMany({ where: { id: grant.id, changedAt: { gt: grant.changedAt } }, data: { firstChangedAt: now } });
     };
 
     // A share from before these emails (or its baseline failed): this is where the viewer starts
@@ -96,8 +102,9 @@ const processGrant = async (grant, { db = prisma, send: sendEmail = send, now = 
         await sendEmail({
             to: grant.grantee.email,
             ...email,
-            // The baseline is in the key: the same difference coming back after a revert is news again
-            idempotencyKey: `share-change/${grant.id}/${grant.notifiedAt?.toISOString() ?? 'none'}/${diffHash(changes)}`,
+            // The baseline is in the key (the same difference after a revert is news again), and so
+            // is what the email says: Resend refuses a reused key with a different body for 24 hours
+            idempotencyKey: `share-change/${grant.id}/${grant.notifiedAt?.toISOString() ?? 'none'}/${contentHash(email)}`,
             headers: unsubscribeHeaders(stopUrl),
         });
     } catch (err) {
@@ -135,7 +142,13 @@ const sendChangeEmails = async (now = new Date(), deps = {}) => {
                 console.warn('Resend quota reached: the rest of the change emails wait for the next run.');
                 break;
             }
+            // Failed before the send (database, rendering): back off like a failed send, not every minute
+            tally.failed++;
             console.error(`Change email for share ${grant.id} failed:`, err.message);
+            const attempts = (grant.sendAttempts ?? 0) + 1;
+            await db.shareGrant
+                .update({ where: { id: grant.id }, data: { sendingUntil: null, sendAttempts: attempts, nextAttemptAt: nextAttemptAfter(attempts, now), lastSendError: String(err.message).slice(0, 500) } })
+                .catch((saveErr) => console.error(`Recording the failure for share ${grant.id} failed:`, saveErr.message));
         }
     }
     if (tally.sent) console.info(`Change emails sent: ${tally.sent}`);
@@ -275,10 +288,10 @@ const MINUTE = 60 * 1000;
 let running = null;
 let lastReconcile = 0;
 
-/** Tuesday 23:00 UTC to Thursday 08:00 UTC: some North American evening is a reminder evening. */
+/** Tuesday 23:00 UTC to Thursday 09:00 UTC: some North American evening is a reminder evening (Alaska's 11:30 PM is 08:30 UTC). */
 const reminderWindow = (now) => {
     const hours = ((now.getUTCDay() + 6) % 7) * 24 + now.getUTCHours(); // hours since Monday 00:00 UTC
-    return hours >= 24 + 23 && hours < 3 * 24 + 8;
+    return hours >= 24 + 23 && hours < 3 * 24 + 9;
 };
 
 /**

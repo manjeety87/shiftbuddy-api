@@ -249,8 +249,8 @@ emails, invites and the weekly reminder are in `services/notify.service.js`; the
   times in **UTC**:
   - `0 */6 * * *` — every 6 hours (backup + reconcile)
   - `0 23 * * 2,3` — Tuesday and Wednesday 23:00
-  - `0 0-8 * * 3,4` — the same evenings after midnight UTC (8 PM from Newfoundland to Alaska, and reminders after evening shifts)
-  That is about 50 of Render's 750 free instance hours a month (shared with the dev service).
+  - `*/30 0-8 * * 3,4` — the same evenings after midnight UTC, every half hour until 08:30 (8 PM from Newfoundland to Alaska, reminders after evening shifts, Alaska's 11:30 PM)
+  That is about 55 of Render's 750 free instance hours a month (shared with the dev service).
 - Resend free: 100 emails a day. A quota error leaves everything marked; it goes the next day.
 - Testing locally: `EMAIL_JOBS=on EMAIL_ALLOWLIST=you@example.com npm run dev`; only that address gets mail.
 
