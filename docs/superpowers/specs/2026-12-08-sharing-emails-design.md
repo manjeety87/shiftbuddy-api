@@ -110,8 +110,9 @@ and wants a nudge when he hasn't entered next week's shifts.
   run once at server start (a ping that times out during a cold start still gets the
   work done).
 - **cron-job.org (free):** every 6 hours, plus hourly on Tuesday and Wednesday
-  23:00–05:00 UTC (8 PM from Newfoundland to Pacific). ≈ 45 free instance hours a
-  month of the 750 shared with Mann's dev service.
+  23:00–08:00 UTC (8 PM from Newfoundland to Alaska, and reminders sent after evening
+  shifts, up to 11:30 PM Pacific). ≈ 50 free instance hours a month of the 750 shared
+  with Mann's dev service. *(Widened from 05:00 during build, 2026-12-09.)*
 - **Full reconcile every 6 hours:** compare every active share's snapshot with the
   current schedule even if not marked changed — catches a change that never set the
   mark.

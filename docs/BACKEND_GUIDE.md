@@ -226,10 +226,33 @@ request
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_EXPIRY`, `JWT_REFRESH_EXPIRY` | tokens |
 | `GOOGLE_CLIENT_ID`, `APPLE_BUNDLE_ID` | social sign-in |
 | `GEMINI_API_KEY`, `GEMINI_MODELS` (or `GEMINI_MODEL`) | schedule reading; model fallback order |
-| `RESEND_API_KEY` | email codes |
+| `RESEND_API_KEY` | every email (codes, welcome, sharing, reminders) |
+| `WEB_APP_URL` | the web app, for the buttons and stop links in emails (default `http://localhost:3000`) |
+| `TICK_SECRET` | 32+ characters; cron-job.org sends it as `X-Tick-Secret` to `POST /api/internal/tick` (unset = route off) |
+| `EMAIL_JOBS` | `on`/`off` — change emails and reminders run every minute; default on only in production |
+| `EMAIL_ALLOWLIST` | outside production, the only addresses that get mail (comma-separated); everything else is logged |
 | `API_CONTACT_EMAIL` | User-Agent for the open-data services |
 | `API_DOCS` | `true` to serve /api/docs outside development |
 | `RATE_LIMIT_SCALE` | multiplies every rate limit (local browser tests sign in many accounts from one IP); ignored in production |
+
+## 7a. Emails and the tick (free Render)
+
+Every email is built on one template (`src/emails/`, MJML, the "Day tiles" look). Change
+emails, invites and the weekly reminder are in `services/notify.service.js`; the design is
+`docs/superpowers/specs/2026-12-08-sharing-emails-design.md`.
+
+- A shift write marks the owner's shares (`scheduleChanges.js`). The in-process job (every
+  minute, `EMAIL_JOBS`) emails each viewer 10 minutes after the last change (at most an
+  hour after the first), only what really changed since their last email.
+- Render's free server sleeps after 15 idle minutes, so **cron-job.org** wakes it. Create
+  three jobs, all `POST https://<api>/api/internal/tick` with header `X-Tick-Secret: <TICK_SECRET>`,
+  times in **UTC**:
+  - `0 */6 * * *` — every 6 hours (backup + reconcile)
+  - `0 23 * * 2,3` — Tuesday and Wednesday 23:00
+  - `0 0-8 * * 3,4` — the same evenings after midnight UTC (8 PM from Newfoundland to Alaska, and reminders after evening shifts)
+  That is about 50 of Render's 750 free instance hours a month (shared with the dev service).
+- Resend free: 100 emails a day. A quota error leaves everything marked; it goes the next day.
+- Testing locally: `EMAIL_JOBS=on EMAIL_ALLOWLIST=you@example.com npm run dev`; only that address gets mail.
 
 ## 8. Scripts
 

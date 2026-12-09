@@ -236,4 +236,45 @@ const reconcileAll = async (now = new Date()) => {
     return marked;
 };
 
-module.exports = { dueGrantFilter, processGrant, sendChangeEmails, takeBaseline, sendInvite, sendReminders, reconcileAll, QuotaError, stopUrlFor, unsubscribeHeaders };
+// ── Running it ─────────────────────────────────────────────────────────────
+
+const RECONCILE_EVERY_MS = 6 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+let running = null;
+let lastReconcile = 0;
+
+/** Tuesday 23:00 UTC to Thursday 08:00 UTC: some North American evening is a reminder evening. */
+const reminderWindow = (now) => {
+    const hours = ((now.getUTCDay() + 6) % 7) * 24 + now.getUTCHours(); // hours since Monday 00:00 UTC
+    return hours >= 24 + 23 && hours < 3 * 24 + 8;
+};
+
+/**
+ * One pass: change emails, then (on reminder evenings) reminders, then every 6 hours the
+ * reconcile. One at a time: a tick that arrives mid-run joins the run in progress.
+ */
+const runEmailJobs = (now = new Date()) => {
+    running ??= (async () => {
+        try {
+            const changes = await sendChangeEmails(now);
+            if (!changes.quota && reminderWindow(now)) await sendReminders(now);
+            if (now - lastReconcile >= RECONCILE_EVERY_MS) {
+                lastReconcile = now.getTime();
+                await reconcileAll(now);
+            }
+        } finally {
+            running = null;
+        }
+    })();
+    return running;
+};
+
+/** At start and every minute, when EMAIL_JOBS is on (production by default). */
+const scheduleEmails = () => {
+    if (!env.emailJobsOn) return;
+    const run = () => runEmailJobs().catch((err) => console.error('Email jobs failed:', err.message));
+    run();
+    setInterval(run, MINUTE).unref();
+};
+
+module.exports = { runEmailJobs, scheduleEmails, reminderWindow, dueGrantFilter, processGrant, sendChangeEmails, takeBaseline, sendInvite, sendReminders, reconcileAll, QuotaError, stopUrlFor, unsubscribeHeaders };

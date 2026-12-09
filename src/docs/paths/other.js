@@ -4,6 +4,39 @@ const transit = require('../../validation/transit.validation');
 const { op, ok, ref, errors, error, pathParam } = require('../helpers');
 
 module.exports = {
+    // ── Emails ──────────────────────────────────────────────────────────────
+    '/emails/stop': {
+        get: op({
+            tag: 'Emails', auth: false,
+            summary: 'The "Stop these emails" page',
+            description:
+                'Opened from the link in a schedule-change email or the weekly reminder; no sign-in, the signed `token` names the person and which emails. ' +
+                'Shows an HTML page with a Stop button and changes nothing (mail scanners open links). Answers HTML, not JSON.',
+            params: [{ name: 'token', in: 'query', required: true, schema: { type: 'string' }, description: 'From the email’s link' }],
+            responses: { 200: { description: 'HTML page with the Stop button' }, 400: { description: 'HTML page: the link isn’t valid' } },
+        }),
+        post: op({
+            tag: 'Emails', auth: false,
+            summary: 'Stop one kind of email',
+            description:
+                'The page’s Stop button, and mail apps’ one-click unsubscribe (`List-Unsubscribe-Post`, RFC 8058). Turns off `shareChangeEmails` or ' +
+                '`weekReminder` for the token’s person; they can turn it back on in Settings › Features. Answers HTML.',
+            params: [{ name: 'token', in: 'query', required: true, schema: { type: 'string' }, description: 'From the email’s link' }],
+            responses: { 200: { description: 'HTML page: done' }, 400: { description: 'HTML page: the link isn’t valid' } },
+        }),
+    },
+    '/internal/tick': {
+        post: op({
+            tag: 'Emails', auth: false,
+            summary: 'Run the email jobs now (cron-job.org)',
+            description:
+                'Wakes the server and runs the change emails, the weekly reminders (Tuesday/Wednesday evenings) and the 6-hourly reconcile, in the background. ' +
+                'Needs the `X-Tick-Secret` header to match `TICK_SECRET`; without it (or with no TICK_SECRET set) the route doesn’t exist.',
+            params: [{ name: 'X-Tick-Secret', in: 'header', required: true, schema: { type: 'string' } }],
+            responses: { 202: { description: 'Started' }, ...error(404, 'Not found (wrong or missing secret)') },
+        }),
+    },
+
     // ── Scanning ────────────────────────────────────────────────────────────
     '/ocr/extract-shifts': {
         post: op({

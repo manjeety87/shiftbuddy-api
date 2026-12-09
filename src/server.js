@@ -5,6 +5,7 @@ const prisma = require('./config/prisma');
 const { schedulePurge } = require('./services/account.service');
 const { scheduleAutomaticHours } = require('./services/timesheet.service');
 const { scheduleConversationPurge } = require('./services/assistantMemory.service');
+const { scheduleEmails } = require('./services/notify.service');
 const setupChecks = require('./utils/setupChecks');
 
 // Requests still running when the host asks us to stop get this long to finish
@@ -40,6 +41,8 @@ const server = app.listen(env.PORT, async (listenError) => {
     scheduleAutomaticHours();
     // Assistant conversations past their keeping time (Remember assistant chats)
     scheduleConversationPurge();
+    // Change emails to the people a schedule is shared with, and the weekly reminder (EMAIL_JOBS)
+    scheduleEmails();
   } catch (err) {
     const cause = err.message.split(/\r?\n/).filter(Boolean).pop();
     setupChecks.setDatabase(false, cause);
