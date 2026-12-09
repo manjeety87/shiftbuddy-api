@@ -66,6 +66,10 @@ const proposalSchema = z.discriminatedUnion('type', [
             .max(MAX_PROPOSED_SHIFTS),
     }),
     // Only as Undo of logHours: delete the entries it made, put back the ones it changed
+    // Sharing the schedule; restoreShare is the Undo of a stop (the same share again, no new invite)
+    z.object({ type: z.literal('shareSchedule'), email: z.string().trim().email('That doesn’t look like an email address').max(255), duration: z.enum(['week', 'month', 'forever']) }),
+    z.object({ type: z.literal('stopSharing'), shareId: uuid('Invalid share ID') }),
+    z.object({ type: z.literal('restoreShare'), shareId: uuid('Invalid share ID'), expiresAt: z.coerce.date().nullable() }),
     z.object({
         type: z.literal('undoHours'),
         remove: z.array(uuid('Invalid entry ID')).max(MAX_PROPOSED_SHIFTS),

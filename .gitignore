@@ -11,3 +11,4 @@ node_modules
 
 # Brainstorm mockups and plan workspaces
 .superpowers/
+eval/results/

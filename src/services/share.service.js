@@ -161,4 +161,4 @@ const getSharedShifts = async (viewerId, ownerId, { from, to }) => {
     return { owner, shifts };
 };
 
-module.exports = { listOutgoing, createShare, revokeShare, listIncoming, assertCanView, getSharedShifts };
+module.exports = { listOutgoing, createShare, revokeShare, listIncoming, assertCanView, getSharedShifts, expiryFor };

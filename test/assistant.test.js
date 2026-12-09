@@ -188,3 +188,92 @@ test('a kept line keeps its Devanagari voice copy, so a reply from another visit
     const parsed = keptConversationSchema.parse({ messages: [{ id: 1, role: 'assistant', text: 'Ho gaya, shift add kar di.', speech: 'हो गया, शिफ्ट ऐड कर दी।' }] });
     assert.equal(parsed.messages[0].speech, 'हो गया, शिफ्ट ऐड कर दी।');
 });
+
+test('every tool that says something must also give its voice copy (empty for English)', () => {
+    for (const tool of assistantTools({ timesheet: true, rememberChats: true })) {
+        const { properties, required } = tool.parametersJsonSchema;
+        if (properties.reply) assert.ok(required.includes('speech'), `${tool.name} doesn't require speech`);
+    }
+});
+
+test('a Devanagari message gets a Devanagari reply when the model wrote Roman letters but gave a Devanagari copy', () => {
+    const { inTheirScript } = require('../src/domain/assistant');
+    const roman = { reply: 'Shift add kar doon?', speech: 'शिफ्ट ऐड कर दूँ?' };
+    assert.deepEqual(inTheirScript('कल 9 से 5 शिफ्ट जोड़ दो', roman), { reply: 'शिफ्ट ऐड कर दूँ?', speech: null });
+    // Hinglish and English messages keep what the model wrote
+    assert.deepEqual(inTheirScript('kal 9 se 5 shift add kardo', roman), roman);
+    assert.deepEqual(inTheirScript('add a shift tomorrow', { reply: 'Add it?', speech: '' }), { reply: 'Add it?', speech: '' });
+});
+
+test('the prompt says a shift the manager cancelled is missed (called off), not removed', () => {
+    const prompt = buildSystemPrompt({ name: 'Mann', now: at('2026-12-09T10:00'), timeZone: ZONE, page: 'home', jobs: [boathouse], shifts: [], pendingText: 'none', features: { timesheet: true }, notes: [] });
+    assert.match(prompt, /manager ne cancel kar di/);
+});
+
+test('Hinglish is recognised from everyday Hindi words, English from English', () => {
+    for (const message of [
+        'Thursday the 17th ki Boathouse aur Maple Cafe wali dono shifts hata doon?',
+        '13 Dec wali shift Maple Cafe ki kar do',
+        'is hafte kitne ghante kaam hai mera?',
+        'subah 9 baje se shaam 5 tak',
+        'mujhe kal ki shift dikhao',
+        'manager ne Friday wali shift cancel kar di',
+    ])
+        assert.equal(languageOf(message), 'hinglish', message);
+    for (const message of [
+        'Should I move your Boathouse shift on Sunday the 13th to Maple Cafe?',
+        'Change my shift to 10 to 4',
+        'Do I work on the main floor tomorrow? Add it to me please',
+        'Boathouse: 15 Dec 9-5, 16 Dec 9-5',
+        'I have a shift at Par Golf so close it at 5',
+    ])
+        assert.equal(languageOf(message), 'english', message);
+});
+
+test('the prompt names the language of their last message', () => {
+    const base = { name: 'Mann', now: at('2026-12-09T10:00'), timeZone: ZONE, page: 'home', jobs: [boathouse], shifts: [], pendingText: 'none', features: { timesheet: true }, notes: [] };
+    assert.match(buildSystemPrompt({ ...base, replyLanguage: 'hinglish' }), /Their last message is Hinglish/);
+    assert.match(buildSystemPrompt({ ...base, replyLanguage: 'hindi' }), /Their last message is Hindi in Devanagari/);
+    assert.match(buildSystemPrompt({ ...base, replyLanguage: 'english' }), /Their last message is English/);
+});
+
+test('the prompt forbids saying a shift is not there before looking it up', () => {
+    const prompt = buildSystemPrompt({ name: 'Mann', now: at('2026-12-09T10:00'), timeZone: ZONE, page: 'home', jobs: [boathouse], shifts: [], pendingText: 'none', features: { timesheet: true }, notes: [] });
+    assert.match(prompt, /Never say a shift isn’t there until find_shifts has looked/);
+});
+
+test('a spoken yes to any card gets a reply, job cards included', () => {
+    for (const type of ['addJob', 'editJob', 'deleteJob', 'addShifts', 'editShift', 'removeShifts', 'markMissed', 'logHours', 'shareSchedule', 'stopSharing']) {
+        for (const message of ['yes', 'haan kardo', 'हाँ']) {
+            const text = quickReplyText(message, { type, count: 1 });
+            assert.equal(typeof text, 'string', `${type} / ${message}`);
+            assert.ok(text.length > 0);
+        }
+    }
+});
+
+test('share cards: share, stop sharing, and the undo that reopens a share', () => {
+    const { proposalSchema } = require('../src/validation/assistant.validation');
+    assert.equal(proposalSchema.parse({ type: 'shareSchedule', email: ' Priya@Gmail.com ', duration: 'week' }).email, 'Priya@Gmail.com');
+    assert.throws(() => proposalSchema.parse({ type: 'shareSchedule', email: 'priya at gmail', duration: 'week' }));
+    assert.throws(() => proposalSchema.parse({ type: 'shareSchedule', email: 'priya@gmail.com', duration: 'year' }));
+    proposalSchema.parse({ type: 'stopSharing', shareId: 'b0a7b0a7-0000-4000-8000-0000000000aa' });
+    proposalSchema.parse({ type: 'restoreShare', shareId: 'b0a7b0a7-0000-4000-8000-0000000000aa', expiresAt: null });
+});
+
+test('the assistant has share and stop-sharing tools, and the prompt lists who sees the schedule', () => {
+    const names = assistantTools({ timesheet: true }).map((tool) => tool.name);
+    assert.ok(names.includes('share_schedule') && names.includes('stop_sharing'));
+    const prompt = buildSystemPrompt({
+        name: 'Mann', now: at('2026-12-09T10:00'), timeZone: ZONE, page: 'home', jobs: [boathouse], shifts: [], pendingText: 'none', features: { timesheet: true }, notes: [],
+        shares: { outgoing: [{ id: 'share-1', email: 'priya@gmail.com', name: 'Priya', status: 'active', expiresAt: at('2026-12-16T10:00') }], incoming: [{ owner: { name: 'Nirali Patel' } }] },
+    });
+    assert.match(prompt, /share-1 \| Priya <priya@gmail\.com> \| until 2026-12-16/);
+    assert.match(prompt, /Nirali Patel/);
+});
+
+test('a waiting share card is described to the model', () => {
+    const context = { jobs: [], shiftsById: new Map(), shares: { outgoing: [{ id: 'share-1', email: 'priya@gmail.com', name: 'Priya' }], incoming: [] } };
+    assert.match(describeProposal({ type: 'shareSchedule', email: 'priya@gmail.com', duration: 'week' }, context, ZONE), /share their schedule with priya@gmail\.com for a week/);
+    assert.match(describeProposal({ type: 'stopSharing', shareId: 'share-1' }, context, ZONE), /stop sharing with Priya <priya@gmail\.com>/);
+});

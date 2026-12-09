@@ -11,7 +11,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "docs:check": "node scripts/check-api-docs.js",
-    "copy-to-dev": "node scripts/copy-to-dev.js"
+    "copy-to-dev": "node scripts/copy-to-dev.js",
+    "eval:assistant": "node eval/assistant/run.js"
   },
   "keywords": [],
   "author": "",

@@ -4,18 +4,20 @@ const ApiError = require('../utils/ApiError');
 const { generateWithFallback } = require('../utils/gemini');
 const shiftService = require('./shift.service');
 const jobService = require('./job.service');
+const shareService = require('./share.service');
 const { findConflicts } = require('./conflict.service');
 const memoryService = require('./assistantMemory.service');
 const timesheetService = require('./timesheet.service');
 const { NOT_MISSED } = require('../constants/shifts');
 const { ASSISTANT_TURN_BUDGET_MS, TRANSCRIBE_BUDGET_MS, MAX_ASSISTANT_MESSAGE, MAX_ASSISTANT_STEPS, CONTEXT_DAYS_BEFORE, CONTEXT_DAYS_AFTER, MAX_CONTEXT_SHIFTS, MAX_LOOKUP_DAYS, MAX_LOOKUP_SHIFTS } = require('../constants/assistant');
-const { quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools } = require('../domain/assistant');
+const { inTheirScript, quickAnswer, saysYes, languageOf, quickReplyText, quickReplySpeech, localToDate, spanOn, describeShift, describeProposal, sameJobShiftToChange, changeText, clashText, nextJobColour, buildSystemPrompt, assistantTools } = require('../domain/assistant');
 const { jobName } = require('../domain/jobLabels');
 const { overlaps } = require('../domain/shifts');
 const { resolveFeatures } = require('../domain/features');
 const { autoBreakMinutes, clockOutForPaid } = require('../domain/timesheet');
 const { createShiftSchema, updateShiftSchema } = require('../validation/shift.validation');
 const { createJobSchema, updateJobSchema } = require('../validation/job.validation');
+const { proposalSchema } = require('../validation/assistant.validation');
 
 const jobFields = { id: true, title: true, companyName: true, color: true };
 const shiftFields = { id: true, startTime: true, endTime: true, missedReason: true, job: { select: jobFields }, timeEntries: { select: { id: true, clockIn: true, clockOut: true, breakMinutes: true } } };
@@ -38,8 +40,8 @@ const jobCard = (job) => ({ jobName: jobName(job), role: roleOf(job), color: job
 /** The person, their jobs and the schedule around today — one round trip, all scoped by userId. */
 const loadContext = async (userId, now, timeZone) => {
     const today = DateTime.fromJSDate(now, { zone: timeZone }).startOf('day');
-    const [user, jobs, shifts] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { name: true, features: true } }),
+    const [user, jobs, shifts, outgoing, incoming] = await Promise.all([
+        prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true, features: true } }),
         prisma.job.findMany({ where: { userId, isActive: true }, select: jobFields, orderBy: { createdAt: 'asc' } }),
         prisma.shift.findMany({
             where: { userId, startTime: { gte: today.minus({ days: CONTEXT_DAYS_BEFORE }).toJSDate(), lt: today.plus({ days: CONTEXT_DAYS_AFTER + 1 }).toJSDate() } },
@@ -47,11 +49,14 @@ const loadContext = async (userId, now, timeZone) => {
             orderBy: { startTime: 'asc' },
             take: MAX_CONTEXT_SHIFTS,
         }),
+        // Who sees their schedule, and whose they see (read only: listIncoming also links pending invites)
+        shareService.listOutgoing(userId),
+        prisma.shareGrant.findMany({ where: { granteeId: userId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { owner: { select: { name: true } } } }),
     ]);
     if (!user) throw new ApiError(401, 'User no longer exists');
     const features = resolveFeatures(user.features);
     const notes = features.rememberChats ? await memoryService.listNotes(userId) : [];
-    return { user, features, notes, jobs, shifts, shiftsById: new Map(shifts.map((shift) => [shift.id, shift])) };
+    return { user, features, notes, jobs, shifts, shiftsById: new Map(shifts.map((shift) => [shift.id, shift])), shares: { outgoing, incoming } };
 };
 
 /** One of their shifts, from the context if it's there, else the database (404 when not theirs). */
@@ -103,6 +108,22 @@ const cardFor = async (userId, context, proposal, { checkClash = false, changeSa
     }
 
     if (proposal.type === 'logHours') return hoursCard(userId, context, proposal);
+
+    if (proposal.type === 'shareSchedule') {
+        const checked = proposalSchema.safeParse(proposal);
+        if (!checked.success) throw new Error(`${checked.error.issues[0].message} — ask them to say or type the address again`);
+        const email = checked.data.email.toLowerCase();
+        if (email === context.user.email) throw new Error('That is their own address — sharing is for someone else');
+        const existing = context.shares.outgoing.find((share) => share.email === email);
+        const until = shareService.expiryFor(checked.data.duration);
+        return { type: 'shareSchedule', email, duration: checked.data.duration, preview: { email, name: existing?.name ?? null, until, already: !!existing } };
+    }
+
+    if (proposal.type === 'stopSharing') {
+        const share = context.shares.outgoing.find((item) => item.id === proposal.shareId);
+        if (!share) throw new Error(`Unknown shareId ${proposal.shareId} — use an id from SHARING`);
+        return { type: 'stopSharing', shareId: share.id, preview: { email: share.email, name: share.name, until: share.expiresAt } };
+    }
 
     if (proposal.type === 'addShifts') {
         const jobOf = (id) => context.jobs.find((job) => job.id === id);
@@ -260,6 +281,8 @@ const proposalFromCall = async (userId, call, context, timeZone) => {
     if (call.name === 'add_job') return { type: 'addJob', job: jobDetailsFrom(args) };
     if (call.name === 'edit_job') return { type: 'editJob', jobId: args.jobId, changes: jobDetailsFrom(args) };
     if (call.name === 'delete_job') return { type: 'deleteJob', jobId: args.jobId };
+    if (call.name === 'share_schedule') return { type: 'shareSchedule', email: String(args.email ?? ''), duration: args.duration ?? 'month' };
+    if (call.name === 'stop_sharing') return { type: 'stopSharing', shareId: args.shareId };
 
     const shift = await ownShift(userId, context, args.shiftId);
     if (!shift) throw new Error(`Unknown shiftId ${args.shiftId} — use an id from SCHEDULE or find_shifts`);
@@ -391,6 +414,26 @@ const applyProposal = async (userId, proposal) => {
         const shiftIds = proposal.entries.map((entry) => entry.shiftId);
         return { type: 'logHours', count: shiftIds.length, shiftIds, skipped: 0, undo: { type: 'undoHours', remove: created, restore } };
     }
+    if (proposal.type === 'shareSchedule') {
+        // Sharing again with someone changes how long; Undo then puts the old end date back
+        const before = (await shareService.listOutgoing(userId)).find((share) => share.email === proposal.email.trim().toLowerCase());
+        const share = await shareService.createShare(userId, { email: proposal.email, duration: proposal.duration });
+        const undo = before ? { type: 'restoreShare', shareId: share.id, expiresAt: before.expiresAt } : { type: 'stopSharing', shareId: share.id };
+        return { type: 'shareSchedule', count: 1, shiftIds: [], skipped: 0, shareId: share.id, undo };
+    }
+    if (proposal.type === 'stopSharing') {
+        const share = (await shareService.listOutgoing(userId)).find((item) => item.id === proposal.shareId);
+        if (!share) throw new ApiError(404, 'Share not found');
+        await shareService.revokeShare(userId, share.id);
+        return { type: 'stopSharing', count: 1, shiftIds: [], skipped: 0, shareId: share.id, undo: { type: 'restoreShare', shareId: share.id, expiresAt: share.expiresAt } };
+    }
+    if (proposal.type === 'restoreShare') {
+        // The same share again: no second invite, and the viewer's last email still counts
+        if (proposal.expiresAt && proposal.expiresAt <= new Date()) throw new ApiError(409, 'That share has already ended — share again instead');
+        const { count } = await prisma.shareGrant.updateMany({ where: { id: proposal.shareId, ownerId: userId }, data: { revokedAt: null, expiresAt: proposal.expiresAt } });
+        if (count === 0) throw new ApiError(404, 'Share not found');
+        return { type: 'restoreShare', count: 1, shiftIds: [], skipped: 0, shareId: proposal.shareId };
+    }
     if (proposal.type === 'undoHours') {
         for (const entryId of proposal.remove) await timesheetService.deleteEntry(userId, entryId);
         for (const { entryId, ...hours } of proposal.restore) await timesheetService.updateEntry(userId, entryId, hours);
@@ -440,6 +483,8 @@ const TOOLS = {
     add_job: change,
     edit_job: change,
     delete_job: change,
+    share_schedule: change,
+    stop_sharing: change,
     confirm_pending: async (args, turn) => {
         if (!turn.pending) throw new Error('Nothing is waiting to be confirmed');
         if (!saysYes(turn.message)) throw new Error('They did not say yes — answer what they said, and propose the change again only if they still want it');
@@ -520,6 +565,8 @@ const respond = async (userId, { message, history, pending, page, timeZone }) =>
                 pendingText: describeProposal(pending, context, timeZone),
                 features: context.features,
                 notes: context.notes,
+                replyLanguage: languageOf(message),
+                shares: context.shares,
             }),
             tools: [{ functionDeclarations: assistantTools(context.features) }],
             // Always a tool call, plain answers included (`answer`): every reply then carries its `speech`
@@ -559,7 +606,7 @@ const respond = async (userId, { message, history, pending, page, timeZone }) =>
                     continue;
                 }
                 ended = true;
-                const say = result.say ?? { reply: args.reply, speech: args.speech };
+                const say = inTheirScript(turn.message, result.say ?? { reply: args.reply, speech: args.speech });
                 if (say.reply) parts.push({ reply: say.reply, speech: devanagariOnly(say.speech) });
                 if (result.action) actions.push(result.action);
                 if (result.card !== undefined) card = result.card;
