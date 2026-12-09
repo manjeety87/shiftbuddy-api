@@ -6,6 +6,13 @@ const { escapeHtml } = require('./escape');
 const LENGTH = { week: '1 week', month: '1 month' };
 
 /**
+ * Who the invite talks to: an address that already has an account (verified or not) is
+ * told to open the schedule (signing in, then verifying); only a new address is told to
+ * create an account — registering an address in use would fail.
+ */
+const inviteAudience = (account) => (account ? 'account' : 'new');
+
+/**
  * "Mann shared their schedule with you". Never any shift: the address was typed by the
  * owner, and a typo must not show a stranger when and where they work. The schedule is
  * seen in the app, by an account that proved it owns this address.
@@ -38,4 +45,4 @@ const inviteEmail = async ({ ownerName, hasAccount, duration, expiresAt, email, 
     };
 };
 
-module.exports = { inviteEmail };
+module.exports = { inviteEmail, inviteAudience };

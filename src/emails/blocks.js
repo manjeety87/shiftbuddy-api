@@ -11,9 +11,9 @@ const tile = (day, borderColor, dashed = false) =>
     `<td class="sb-tile" style="width:52px;padding:7px 0 8px;text-align:center;background:${dashed ? 'transparent' : COLORS.page};border-radius:10px;${
         dashed ? `border:1.5px dashed ${COLORS.line};` : `border-left:4px solid ${e(borderColor)};`
     }">` +
-    `<div style="font-size:12px;line-height:16px;color:${COLORS.soft};">${e(day.weekday)}</div>` +
+    `<div class="sb-soft" style="font-size:12px;line-height:16px;color:${COLORS.soft};">${e(day.weekday)}</div>` +
     `<div class="sb-ink" style="font-size:${dashed ? 17 : 22}px;line-height:${dashed ? 21 : 25}px;font-weight:600;color:${dashed ? COLORS.soft : COLORS.ink};">${e(day.day)}</div>` +
-    (day.month ? `<div style="font-size:11px;line-height:14px;color:${COLORS.soft};">${e(day.month)}</div>` : '') +
+    (day.month ? `<div class="sb-soft" style="font-size:11px;line-height:14px;color:${COLORS.soft};">${e(day.month)}</div>` : '') +
     '</td>';
 
 /** One row per changed shift: a date tile edged in the job's colour, then what happened. */
@@ -30,7 +30,7 @@ const changeRows = (days) => {
             `<td style="padding-left:14px;vertical-align:top;">` +
             `<div style="font-size:12px;line-height:16px;font-weight:600;color:${KIND_COLOR[day.kind]};padding-top:2px;">${KIND_TEXT[day.kind]}</div>` +
             `<div class="sb-ink" style="font-size:16px;line-height:22px;font-weight:600;color:${COLORS.ink};font-variant-numeric:tabular-nums;">${time}</div>` +
-            `<div style="font-size:13px;line-height:18px;color:${COLORS.soft};padding-top:2px;"><span style="display:inline-block;width:8px;height:8px;border-radius:4px;background:${e(day.jobColor)};margin-right:6px;"></span>${e(day.job)}</div>` +
+            `<div class="sb-soft" style="font-size:13px;line-height:18px;color:${COLORS.soft};padding-top:2px;"><span style="display:inline-block;width:8px;height:8px;border-radius:4px;background:${e(day.jobColor)};margin-right:6px;"></span>${e(day.job)}</div>` +
             '</td></tr></table></td></tr>'
         );
     });
@@ -49,7 +49,7 @@ const facts = (rows) => ({
         rows
             .map(
                 ([label, value], index) =>
-                    `<tr><td style="padding:10px 0;font-size:14px;color:${COLORS.soft};border-bottom:1px solid ${COLORS.line};${index === 0 ? `border-top:1px solid ${COLORS.line};` : ''}">${e(label)}</td>` +
+                    `<tr><td class="sb-soft" style="padding:10px 0;font-size:14px;color:${COLORS.soft};border-bottom:1px solid ${COLORS.line};${index === 0 ? `border-top:1px solid ${COLORS.line};` : ''}">${e(label)}</td>` +
                     `<td class="sb-ink" style="padding:10px 0;font-size:14px;font-weight:600;text-align:right;color:${COLORS.ink};border-bottom:1px solid ${COLORS.line};${index === 0 ? `border-top:1px solid ${COLORS.line};` : ''}">${e(value)}</td></tr>`
             )
             .join('') +
@@ -85,7 +85,7 @@ const paragraphs = (texts) => ({
 
 /** A small grey line under the button: a tip or a detail. */
 const note = (html) => ({
-    mjml: `<mj-text padding="14px 0 0" font-size="13px" line-height="20px" color="${COLORS.soft}">${html}</mj-text>`,
+    mjml: `<mj-text padding="14px 0 0" font-size="13px" line-height="20px" color="${COLORS.soft}" css-class="sb-soft">${html}</mj-text>`,
     text: [html.replace(/<[^>]+>/g, '')],
     afterButton: true,
 });

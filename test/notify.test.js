@@ -128,3 +128,31 @@ test('invite shows "Until <owner> stops sharing" when it never expires', async (
     const email = await inviteEmail({ ownerName: 'Mann', hasAccount: true, duration: 'forever', expiresAt: null, email: 'p@gmail.com', webUrl: 'https://x' });
     assert.match(email.text, /For: Until Mann stops sharing/);
 });
+
+const { durationOf, pendingInviteFilter } = require('../src/services/notify.service');
+const { inviteAudience } = require('../src/emails/inviteEmail');
+
+test('the claim re-checks that the share is still active', async () => {
+    const db = fakeDb({ shifts: [thursdayShift] });
+    await processGrant(grant(), { db, send: async () => ({}), now });
+    const claim = db.writes.find(([kind, args]) => kind === 'updateMany' && args.data.sendingUntil)[1];
+    assert.equal(claim.where.revokedAt, null);
+    assert.ok(JSON.stringify(claim.where).includes('"expiresAt":null'));
+});
+
+test('invites that didn\'t go are retried: shares from the last 7 days with no invite yet', () => {
+    const where = pendingInviteFilter(now);
+    assert.deepEqual(where.inviteSentAt, null);
+    assert.equal(where.revokedAt, null);
+    assert.equal(where.createdAt.gte.toISOString(), '2026-12-02T15:00:00.000Z');
+    const created = new Date('2026-12-01T00:00:00Z');
+    assert.equal(durationOf(created, new Date('2026-12-08T00:00:00Z')), 'week');
+    assert.equal(durationOf(created, new Date('2026-12-31T00:00:00Z')), 'month');
+    assert.equal(durationOf(created, null), 'forever');
+});
+
+test('an address with an unverified account is told to sign in, not to create an account', () => {
+    assert.equal(inviteAudience(null), 'new');
+    assert.equal(inviteAudience({ isEmailVerified: false }), 'account');
+    assert.equal(inviteAudience({ isEmailVerified: true }), 'account');
+});

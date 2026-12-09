@@ -227,7 +227,7 @@ request
 | `GOOGLE_CLIENT_ID`, `APPLE_BUNDLE_ID` | social sign-in |
 | `GEMINI_API_KEY`, `GEMINI_MODELS` (or `GEMINI_MODEL`) | schedule reading; model fallback order |
 | `RESEND_API_KEY` | every email (codes, welcome, sharing, reminders) |
-| `WEB_APP_URL` | the web app, for the buttons and stop links in emails (default `http://localhost:3000`) |
+| `WEB_APP_URL` | the web app, for the buttons and stop links in emails — **required in production** (default `http://localhost:3000` elsewhere) |
 | `TICK_SECRET` | 32+ characters; cron-job.org sends it as `X-Tick-Secret` to `POST /api/internal/tick` (unset = route off) |
 | `EMAIL_JOBS` | `on`/`off` — change emails and reminders run every minute; default on only in production |
 | `EMAIL_ALLOWLIST` | outside production, the only addresses that get mail (comma-separated); everything else is logged |

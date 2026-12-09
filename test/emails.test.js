@@ -103,3 +103,10 @@ test('welcome email names the person and links to WEB_APP_URL/home', async () =>
     assert.match(html, /href="https:\/\/app\.example\.com\/home"/);
     assert.match(text, /https:\/\/app\.example\.com\/home/);
 });
+
+test('dark mode keeps the tiles filled and the grey text readable', async () => {
+    const { html } = await renderEmail({ preheader: 'p', heading: 'h', lede: 'grey lede', blocks: [codeTiles('123456')], footer: { text: 'f', stopUrl: 'https://x/stop' } });
+    assert.match(html, /\.sb-card td\.sb-tile\s*\{[^}]*background:\s*#1d1c19/);
+    assert.match(html, /\.sb-soft[^{]*\{[^}]*color:\s*#a8a499/);
+    assert.match(html, /class="[^"]*sb-soft[^"]*"[\s\S]*grey lede/);
+});

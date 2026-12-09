@@ -3,7 +3,7 @@ const prisma = require('../config/prisma');
 const env = require('../config/env');
 const { send } = require('./email.service');
 const { changeEmail } = require('../emails/changeEmail');
-const { inviteEmail } = require('../emails/inviteEmail');
+const { inviteEmail, inviteAudience } = require('../emails/inviteEmail');
 const { reminderEmail } = require('../emails/reminderEmail');
 const { reminderSlot, nextWeekRange, isNorthAmerica } = require('../domain/reminder');
 const { snapshotOf, diffSnapshots, diffHash, isDue, nextAttemptAfter } = require('../domain/scheduleDiff');
@@ -58,8 +58,9 @@ const currentSnapshot = async (db, ownerId, now) =>
  * Returns 'busy' | 'baseline' | 'clean' | 'off' | 'sent' | 'failed'; throws QuotaError.
  */
 const processGrant = async (grant, { db = prisma, send: sendEmail = send, now = new Date() } = {}) => {
+    // Claimed only while still active: a share revoked since this run started gets nothing
     const claimed = await db.shareGrant.updateMany({
-        where: { id: grant.id, OR: [{ sendingUntil: null }, { sendingUntil: { lt: now } }] },
+        where: { id: grant.id, revokedAt: null, AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, { OR: [{ sendingUntil: null }, { sendingUntil: { lt: now } }] }] },
         data: { sendingUntil: new Date(now.getTime() + LEASE_MS) },
     });
     if (claimed.count === 0) return 'busy';
@@ -212,6 +213,37 @@ const sendReminders = async (now = new Date()) => {
     return { sent };
 };
 
+/** The share's length as it was chosen, from its dates (7 days = a week, 30 = a month). */
+const durationOf = (createdAt, expiresAt) => {
+    if (!expiresAt) return 'forever';
+    return expiresAt - createdAt <= 8 * DAY_MS ? 'week' : 'month';
+};
+
+/** Shares from the last 7 days whose invite didn't go (quota, a failed send): tried again each run. */
+const pendingInviteFilter = (now) => ({
+    inviteSentAt: null,
+    revokedAt: null,
+    createdAt: { gte: new Date(now.getTime() - 7 * DAY_MS) },
+    owner: { deletionRequestedAt: null },
+    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+});
+
+const sendPendingInvites = async (now = new Date()) => {
+    const grants = await prisma.shareGrant.findMany({ where: pendingInviteFilter(now), include: { owner: { select: { id: true, name: true } } }, orderBy: { createdAt: 'asc' } });
+    let sent = 0;
+    for (const grant of grants) {
+        const account = await prisma.user.findUnique({ where: { email: grant.inviteEmail }, select: { id: true } });
+        try {
+            const went = await sendInvite({ grantId: grant.id, ownerId: grant.ownerId, ownerName: grant.owner.name, email: grant.inviteEmail, hasAccount: inviteAudience(account) === 'account', duration: durationOf(grant.createdAt, grant.expiresAt), expiresAt: grant.expiresAt }, now);
+            if (went) sent++;
+        } catch (err) {
+            if (QUOTA_ERRORS.has(err.resendName)) return { sent, quota: true };
+            console.error(`Invite for share ${grant.id} failed:`, err.message);
+        }
+    }
+    return { sent, quota: false };
+};
+
 /**
  * The safety net: every active, linked share whose viewer's view differs from the
  * schedule (or that has no view yet) is marked as if changed 10 minutes ago, so the
@@ -257,7 +289,8 @@ const runEmailJobs = (now = new Date()) => {
     running ??= (async () => {
         try {
             const changes = await sendChangeEmails(now);
-            if (!changes.quota && reminderWindow(now)) await sendReminders(now);
+            const invites = changes.quota ? { quota: true } : await sendPendingInvites(now);
+            if (!invites.quota && reminderWindow(now)) await sendReminders(now);
             if (now - lastReconcile >= RECONCILE_EVERY_MS) {
                 lastReconcile = now.getTime();
                 await reconcileAll(now);
@@ -277,4 +310,4 @@ const scheduleEmails = () => {
     setInterval(run, MINUTE).unref();
 };
 
-module.exports = { runEmailJobs, scheduleEmails, reminderWindow, dueGrantFilter, processGrant, sendChangeEmails, takeBaseline, sendInvite, sendReminders, reconcileAll, QuotaError, stopUrlFor, unsubscribeHeaders };
+module.exports = { runEmailJobs, scheduleEmails, reminderWindow, durationOf, pendingInviteFilter, sendPendingInvites, dueGrantFilter, processGrant, sendChangeEmails, takeBaseline, sendInvite, sendReminders, reconcileAll, QuotaError, stopUrlFor, unsubscribeHeaders };

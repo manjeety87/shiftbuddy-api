@@ -2,6 +2,7 @@ const prisma = require('../config/prisma');
 const { NOT_MISSED } = require('../constants/shifts');
 const ApiError = require('../utils/ApiError');
 const { takeBaseline, sendInvite } = require('./notify.service');
+const { inviteAudience } = require('../emails/inviteEmail');
 
 // "Let someone see my shifts." Every read of another person's schedule goes
 // through viewableGrantWhere() — expiry, revocation and "is this really their
@@ -93,7 +94,7 @@ const createShare = async (ownerId, { email, duration }) => {
         // The viewer starts from the schedule as it is now, so the first change email lists only real changes
         await takeBaseline(grant.id, ownerId).catch((err) => console.error('Share baseline not taken:', err.message));
         // Not awaited: the share stands whether or not the email goes
-        sendInvite({ grantId: grant.id, ownerId, ownerName: owner.name, email: inviteEmail, hasAccount: Boolean(account?.isEmailVerified), duration, expiresAt }).catch((err) =>
+        sendInvite({ grantId: grant.id, ownerId, ownerName: owner.name, email: inviteEmail, hasAccount: inviteAudience(account) === 'account', duration, expiresAt }).catch((err) =>
             console.error('Invite email not sent:', err.message)
         );
     }
