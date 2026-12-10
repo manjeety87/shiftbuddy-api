@@ -254,6 +254,29 @@ emails, invites and the weekly reminder are in `services/notify.service.js`; the
 - Resend free: 100 emails a day. A quota error leaves everything marked; it goes the next day.
 - Testing locally: `EMAIL_JOBS=on EMAIL_ALLOWLIST=you@example.com npm run dev`; only that address gets mail.
 
+## 7b. Errors: kept, triaged, emailed only when they matter
+
+Design: `docs/superpowers/specs/2026-12-10-error-tracking-design.md`.
+
+- **Kept**: every 500, database-down 503, unhandled rejection, uncaught exception and
+  background-job failure (`utils/errorHandler.js`, `server.js`), plus the web app's own
+  crashes and 404s (`POST /api/errors`, no sign-in, 10/min, 4 KB). `services/errorLog.service.js`
+  scrubs emails/tokens/passwords, groups by fingerprint (`domain/errorFingerprint.js`), keeps
+  the last 10 samples. Recording never throws.
+- **Triaged** inside the email jobs (`EMAIL_JOBS`), 3 a run: rules for known noise first
+  (`domain/errorTriage.js`: database unreachable, Gemini busy, Resend quota, network, old
+  chunks), then Gemini with the code around the stack frames for the rest →
+  `bug` / `noise` / `watch`. A watched one is looked at again at 20 in an hour; a resolved
+  one that comes back reopens as a regression.
+- **Emailed**: `bug` only (and untriaged spikes of 50/h), to `ALERT_EMAIL`, **at most 5 a
+  UTC day** (`services/errorAlert.service.js`). Non-bugs untouched for 30 days are pruned.
+- **Errors page**: `/admin/errors` in the web app, for the accounts in `ADMIN_EMAILS`
+  (everyone else: 404). API under `/api/admin/errors`.
+- **Settings on Render**: `ALERT_EMAIL` (where bug emails go), `ADMIN_EMAILS` (comma-separated).
+- **Keeping the server awake (optional)**: cron-job.org `GET <api>/health` every 10 min
+  from 07:00 to 01:00 Toronto (≈540 of the 750 free hours/month). The web app shows
+  "Waking up ShiftBuddy…" and waits when it's asleep either way.
+
 ## 8. Scripts
 
 | Command | What |
