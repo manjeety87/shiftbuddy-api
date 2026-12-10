@@ -16,6 +16,7 @@ const timesheetRoutes = require('./routes/timesheet.routes');
 const assistantRoutes = require('./routes/assistant.routes');
 const emailsRoutes = require('./routes/emails.routes');
 const internalRoutes = require('./routes/internal.routes');
+const errorsRoutes = require('./routes/errors.routes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./utils/errorHandler');
 const setupChecks = require('./utils/setupChecks');
@@ -74,6 +75,7 @@ app.use('/api/timesheet', timesheetRoutes);
 app.use('/api/assistant', assistantRoutes);
 app.use('/api/emails', emailsRoutes);
 app.use('/api/internal', internalRoutes);
+app.use('/api/errors', errorsRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

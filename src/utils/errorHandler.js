@@ -1,6 +1,10 @@
 const multer = require('multer');
 const ApiError = require('../utils/ApiError');
 const env = require('../config/env');
+const errorLog = require('../services/errorLog.service');
+
+// Where it happened, as the route is written ("PATCH /api/shifts/:shiftId"), so one bug is one group
+const whereOf = (req) => `${req.method} ${req.baseUrl ?? ''}${req.route?.path ?? req.path ?? ''}`;
 
 // Prisma messages are multi-line with code frames; the last line is the actual cause.
 const lastLine = (text = '') => text.split(/\r?\n/).filter(Boolean).pop();
@@ -47,6 +51,7 @@ const errorHandler = (err, req, res, next) => {
     // a server problem, not the client's request. Don't leak Prisma internals.
     if (err.name === 'PrismaClientInitializationError' || DATABASE_DOWN_CODES.includes(err.errorCode || err.code)) {
         console.error('Database unavailable:', lastLine(err.message));
+        errorLog.recordErrorAsync({ source: 'api', kind: 'crash', error: err, where: whereOf(req), userId: req.user?.id, statusCode: 503 });
         return res.status(503).json({
             success: false,
             message: 'Database is unavailable right now. Please try again shortly.',
@@ -54,10 +59,12 @@ const errorHandler = (err, req, res, next) => {
     }
 
     console.error('Unhandled error:', err);
+    errorLog.recordErrorAsync({ source: 'api', kind: 'crash', error: err, where: whereOf(req), userId: req.user?.id, statusCode: 500 });
 
     return res.status(500).json({
         success: false,
-        message: env.isDevelopment ? err.message : 'Internal server error',
+        message: 'Something went wrong on our side. We’ve been told — try again in a moment.',
+        ...(env.isDevelopment && { details: { cause: err.message } }),
     });
 };
 

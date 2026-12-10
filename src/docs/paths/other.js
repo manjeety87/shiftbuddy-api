@@ -1,6 +1,7 @@
 const share = require('../../validation/share.validation');
 const geocode = require('../../validation/geocode.validation');
 const transit = require('../../validation/transit.validation');
+const { errorReportSchema } = require('../../validation/errors.validation');
 const { op, ok, ref, errors, error, pathParam } = require('../helpers');
 
 module.exports = {
@@ -34,6 +35,17 @@ module.exports = {
                 'Needs the `X-Tick-Secret` header to match `TICK_SECRET`; without it (or with no TICK_SECRET set) the route doesn’t exist.',
             params: [{ name: 'X-Tick-Secret', in: 'header', required: true, schema: { type: 'string' } }],
             responses: { 202: { description: 'Started' }, ...error(404, 'Not found (wrong or missing secret)') },
+        }),
+    },
+    '/errors': {
+        post: op({
+            tag: 'Errors', auth: false,
+            summary: 'Report a crash or a broken link from the web app',
+            description:
+                'Error boundaries, uncaught errors and the 404 page send what broke. Kept (scrubbed of emails and tokens), grouped by kind, and triaged; ' +
+                'Mann is emailed only for real bugs. No sign-in needed; the account is noted when a valid token comes along. 10 a minute, 4 KB at most.',
+            body: errorReportSchema,
+            responses: { 204: { description: 'Received' }, ...error(400, 'Not a valid report'), ...error(429, 'Too many reports') },
         }),
     },
 

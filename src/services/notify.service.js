@@ -10,6 +10,7 @@ const { createHash } = require('node:crypto');
 const { snapshotOf, diffSnapshots, isDue, nextAttemptAfter } = require('../domain/scheduleDiff');
 const { resolveFeatures } = require('../domain/features');
 const { stopToken } = require('../utils/emailTokens');
+const { recordErrorAsync } = require('./errorLog.service');
 
 // Change emails to the people a schedule is shared with. State, not events: each share
 // keeps the view its viewer last received (notifiedSnapshot), and a run emails the
@@ -318,7 +319,11 @@ const runEmailJobs = (now = new Date()) => {
 /** At start and every minute, when EMAIL_JOBS is on (production by default). */
 const scheduleEmails = () => {
     if (!env.emailJobsOn) return;
-    const run = () => runEmailJobs().catch((err) => console.error('Email jobs failed:', err.message));
+    const run = () =>
+        runEmailJobs().catch((err) => {
+            console.error('Email jobs failed:', err.message);
+            recordErrorAsync({ source: 'api', kind: 'crash', error: err, where: 'background: email jobs' });
+        });
     run();
     setInterval(run, MINUTE).unref();
 };

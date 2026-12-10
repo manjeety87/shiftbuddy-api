@@ -1,5 +1,6 @@
 // env first: it loads .env and stops the process if a required setting is missing
 const env = require('./config/env');
+const { recordErrorAsync } = require('./services/errorLog.service');
 const app = require('./app');
 const prisma = require('./config/prisma');
 const { schedulePurge } = require('./services/account.service');
@@ -72,4 +73,13 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 // already been answered or timed out) rather than crash every other request.
 process.on('unhandledRejection', (reason) => {
   console.error('Unhandled promise rejection:', reason);
+  recordErrorAsync({ source: 'api', kind: 'crash', error: reason instanceof Error ? reason : new Error(String(reason)), where: 'unhandled promise rejection' });
+});
+
+// A throw nothing caught: the process is in an unknown state, so it is recorded and then
+// ends (Render starts it again), as Node would have done — a second later, so the record lands.
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception:', err);
+  recordErrorAsync({ source: 'api', kind: 'crash', error: err, where: 'uncaught exception' });
+  setTimeout(() => process.exit(1), 1000).unref();
 });
