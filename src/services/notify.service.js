@@ -11,6 +11,8 @@ const { snapshotOf, diffSnapshots, isDue, nextAttemptAfter } = require('../domai
 const { resolveFeatures } = require('../domain/features');
 const { stopToken } = require('../utils/emailTokens');
 const { recordErrorAsync } = require('./errorLog.service');
+const { triagePending } = require('./errorTriage.service');
+const { sendBugAlerts, pruneErrors } = require('./errorAlert.service');
 
 // Change emails to the people a schedule is shared with. State, not events: each share
 // keeps the view its viewer last received (notifiedSnapshot), and a run emails the
@@ -304,10 +306,15 @@ const runEmailJobs = (now = new Date()) => {
         try {
             const changes = await sendChangeEmails(now);
             const invites = changes.quota ? { quota: true } : await sendPendingInvites(now);
+            // Errors: the agent looks at new kinds, then real bugs are emailed to Mann (≤5 a day).
+            // Their own failures are logged, never recorded (an error loop must not feed itself).
+            await triagePending({ now }).catch((err) => console.error('Error triage failed:', err.message));
+            if (!invites.quota) await sendBugAlerts({ now }).catch((err) => console.error('Bug emails failed:', err.message));
             if (!invites.quota && reminderWindow(now)) await sendReminders(now);
             if (now - lastReconcile >= RECONCILE_EVERY_MS) {
                 lastReconcile = now.getTime();
                 await reconcileAll(now);
+                await pruneErrors({ now }).catch((err) => console.error('Pruning errors failed:', err.message));
             }
         } finally {
             running = null;

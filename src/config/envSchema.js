@@ -43,6 +43,10 @@ const schema = z.object({
     EMAIL_JOBS: z.enum(['on', 'off']).optional(),
     // Outside production, the only addresses that get mail (everything else is logged)
     EMAIL_ALLOWLIST: list,
+    // Where bug emails from the triage agent go (Mann); unset = none are sent
+    ALERT_EMAIL: z.string().email().optional(),
+    // Accounts that can open the Errors page (comma-separated emails)
+    ADMIN_EMAILS: list,
     API_CONTACT_EMAIL: z.string().default('shiftbuddy-app'),
     API_DOCS: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
     // Multiplies every rate limit, for the web app's browser tests: all their accounts sign in
