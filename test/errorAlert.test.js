@@ -71,3 +71,11 @@ test('old groups that aren’t bugs are deleted after 30 days', async () => {
     assert.equal(args.where.lastSeen.lt.toISOString(), '2026-11-10T12:00:00.000Z');
     assert.deepEqual(args.where.OR, [{ verdict: null }, { verdict: { not: 'bug' } }]);
 });
+
+test('a long stack line wraps instead of widening the email on a phone', () => {
+    const { codeBlock } = require('../src/emails/blocks');
+    const { mjml } = codeBlock('at applyProposal (/opt/render/project/src/src/services/assistant.service.js:356:60)');
+    assert.match(mjml, /white-space:pre-wrap/);
+    assert.match(mjml, /overflow-wrap:anywhere/);
+    assert.doesNotMatch(mjml, /white-space:pre;/);
+});

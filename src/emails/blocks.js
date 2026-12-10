@@ -94,7 +94,7 @@ const note = (html) => ({
 
 /** A few lines of code or a stack, monospace, escaped, scrolling sideways on a phone. */
 const codeBlock = (text) => ({
-    mjml: `<mj-text padding="0 0 18px" css-class="sb-ink"><div class="sb-tile" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre;overflow-x:auto;background:${COLORS.page};border-radius:10px;padding:12px;color:${COLORS.ink};">${e(text)}</div></mj-text>`,
+    mjml: `<mj-text padding="0 0 18px" css-class="sb-ink"><div class="sb-tile" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;background:${COLORS.page};border-radius:10px;padding:12px;color:${COLORS.ink};">${e(text)}</div></mj-text>`,
     text: [text],
 });
 
