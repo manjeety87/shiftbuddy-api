@@ -75,3 +75,13 @@ test('recording never throws, even when the database is down', async () => {
     const db = fakeDb(null, { failWith: new Error("Can't reach database server") });
     await assert.doesNotReject(recordError({ source: 'api', kind: 'crash', error: crash(), where: 'x' }, { db, now }));
 });
+
+test('past 100 new kinds of browser error in an hour, more new kinds are dropped (the report door is open)', async () => {
+    const db = fakeDb();
+    db.errorGroup.count = async () => 100;
+    await recordError({ source: 'web', kind: 'crash', name: 'Error', message: 'random 1', where: '/x' }, { db, now });
+    assert.ok(!db.calls.some(([name]) => name === 'createGroup'));
+    // API errors are ours and always kept
+    await recordError({ source: 'api', kind: 'crash', error: crash(), where: 'x' }, { db, now });
+    assert.ok(db.calls.some(([name]) => name === 'createGroup'));
+});

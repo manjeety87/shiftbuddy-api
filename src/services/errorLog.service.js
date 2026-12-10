@@ -6,6 +6,7 @@ const { scrub, topFrameOf, fingerprintOf } = require('../domain/errorFingerprint
 // never throw or slow a response: a failure here is logged (at most once a minute) and dropped.
 
 const MAX_SAMPLES = 10;
+const MAX_NEW_WEB_KINDS_PER_HOUR = 100;
 const HOUR_MS = 60 * 60 * 1000;
 const RELEASE = process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null;
 
@@ -41,6 +42,8 @@ const recordError = async (input, { db = prisma, now = new Date() } = {}) => {
 
         const existing = await db.errorGroup.findUnique({ where: { fingerprint }, select: { id: true, status: true, hourStart: true, hourCount: true } });
         if (!existing) {
+            // Anyone can report from a browser: a flood of made-up kinds must not fill the free database
+            if (facts.source === 'web' && (await db.errorGroup.count({ where: { source: 'web', createdAt: { gte: new Date(now.getTime() - HOUR_MS) } } })) >= MAX_NEW_WEB_KINDS_PER_HOUR) return;
             await db.errorGroup.create({
                 data: { fingerprint, source: facts.source, kind: facts.kind, name: facts.name, message: facts.message, where: facts.where, topFrame: facts.topFrame, firstSeen: now, lastSeen: now, hourStart: now, samples: { create: sample } },
             });
