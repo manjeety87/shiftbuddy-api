@@ -263,3 +263,52 @@ model AssistantNote {
   @@index([userId, createdAt])
   @@map("assistant_notes")
 }
+
+// One kind of error (same fingerprint), with its count and the triage agent's verdict.
+// Written by services/errorLog.service.js; read by the admin Errors page.
+model ErrorGroup {
+  id          String    @id @default(uuid())
+  fingerprint String    @unique
+  source      String // api | web
+  kind        String // crash | notFound
+  name        String
+  message     String
+  where       String
+  topFrame    String?
+  count       Int       @default(1)
+  hourStart   DateTime  @default(now())
+  hourCount   Int       @default(1)
+  firstSeen   DateTime  @default(now())
+  lastSeen    DateTime  @default(now())
+  status      String    @default("open") // open | resolved | muted
+  verdict     String? // bug | noise | watch, null until triaged
+  triage      Json?
+  triagedAt   DateTime?
+  emailedAt   DateTime?
+  regression  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  samples ErrorSample[]
+
+  @@index([status, verdict])
+  @@index([lastSeen])
+  @@map("error_groups")
+}
+
+// The last few occurrences of a kind of error (older ones are deleted).
+model ErrorSample {
+  id         String   @id @default(uuid())
+  groupId    String
+  at         DateTime @default(now())
+  stack      String?
+  userId     String?
+  release    String?
+  userAgent  String?
+  statusCode Int?
+
+  group ErrorGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, at])
+  @@map("error_samples")
+}

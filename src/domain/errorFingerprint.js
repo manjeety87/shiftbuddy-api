@@ -11,7 +11,8 @@ const SECRETS = [
     /\b(password|passwd|secret|token|apikey|api_key)\b\s*[:=]\s*[^\s;,&]+/gi,
     /[\w.+-]+@[\w-]+(\.[\w-]+)+/g, // email addresses
     /\b[a-f0-9]{32,}\b/gi, // long hex (keys, hashes)
-    /\b[A-Za-z0-9+/_-]{40,}={0,2}/g, // long base64
+    // Long base64/base64url tokens: letters, digits and upper case mixed, no slashes (a path isn't a key)
+    /\b(?=[\w+-]*\d)(?=[\w+-]*[A-Z])(?=[\w+-]*[a-z])[\w+-]{40,}={0,2}/g,
 ];
 
 /** The text with secrets and personal details replaced, cut to `max` characters. */

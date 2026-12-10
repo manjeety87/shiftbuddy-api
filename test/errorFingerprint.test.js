@@ -28,3 +28,9 @@ test('topFrameOf picks our code, not node_modules', () => {
     assert.equal(topFrameOf('Error: no frames'), null);
     assert.equal(topFrameOf('at render (https://app.vercel.app/_next/static/chunks/app/page-abc.js:1:2345)'), '_next/static/chunks/app/page-abc.js:1');
 });
+
+test('scrub keeps file paths in a stack, so the code can still be found', () => {
+    const stack = 'at updateShift (/opt/render/project/src/src/services/shift.service.js:120:17)';
+    assert.equal(scrub(stack), stack);
+    assert.match(scrub('key AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEf'), /\[removed\]/);
+});
