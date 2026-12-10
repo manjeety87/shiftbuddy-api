@@ -14,3 +14,10 @@ const errorReportSchema = z
     .refine((report) => JSON.stringify(report).length <= 4096, { message: 'That report is too large' });
 
 module.exports = { errorReportSchema };
+
+// The admin Errors page
+const errorListQuerySchema = z.object({ filter: z.enum(['open', 'bugs', 'noise', 'all']).default('open') });
+const errorStatusSchema = z.object({ status: z.enum(['open', 'resolved', 'muted']) });
+
+module.exports.errorListQuerySchema = errorListQuerySchema;
+module.exports.errorStatusSchema = errorStatusSchema;

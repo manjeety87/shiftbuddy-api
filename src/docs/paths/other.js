@@ -1,7 +1,7 @@
 const share = require('../../validation/share.validation');
 const geocode = require('../../validation/geocode.validation');
 const transit = require('../../validation/transit.validation');
-const { errorReportSchema } = require('../../validation/errors.validation');
+const { errorReportSchema, errorListQuerySchema, errorStatusSchema } = require('../../validation/errors.validation');
 const { op, ok, ref, errors, error, pathParam } = require('../helpers');
 
 module.exports = {
@@ -46,6 +46,36 @@ module.exports = {
                 'Mann is emailed only for real bugs. No sign-in needed; the account is noted when a valid token comes along. 10 a minute, 4 KB at most.',
             body: errorReportSchema,
             responses: { 204: { description: 'Received' }, ...error(400, 'Not a valid report'), ...error(429, 'Too many reports') },
+        }),
+    },
+    '/admin/errors': {
+        get: op({
+            tag: 'Errors', query: errorListQuerySchema,
+            summary: 'The kinds of error kept, newest first (admins only)',
+            description: 'For the accounts in ADMIN_EMAILS; anyone else gets 404. Open hides noise; at most 100.',
+            responses: { ...ok('Errors', { type: 'object', additionalProperties: true }), ...error(404, 'Not an admin') },
+        }),
+    },
+    '/admin/errors/{errorId}': {
+        get: op({
+            tag: 'Errors', params: [pathParam('errorId', 'An error group')],
+            summary: 'One kind of error: the agent’s verdict, cause, fix and the last occurrences (admins only)',
+            description: 'Up to the last 10 occurrences, newest first, each with its (scrubbed) stack, release, user id and browser.',
+            responses: { ...ok('Error', { type: 'object', additionalProperties: true }), ...error(404, 'Not found, or not an admin') },
+        }),
+        patch: op({
+            tag: 'Errors', params: [pathParam('errorId', 'An error group')], body: errorStatusSchema,
+            summary: 'Mark resolved, muted, or open again (admins only)',
+            description: 'A resolved error that happens again reopens as a regression and is emailed again; a muted one never is.',
+            responses: { ...ok('Error updated', { type: 'object', additionalProperties: true }), ...error(404, 'Not found, or not an admin') },
+        }),
+    },
+    '/admin/errors/{errorId}/triage': {
+        post: op({
+            tag: 'Errors', params: [pathParam('errorId', 'An error group')],
+            summary: 'Ask the triage agent to look again on its next run (admins only)',
+            description: 'Clears the verdict and the emailed mark; the next email-jobs run triages it, and a bug verdict is emailed again.',
+            responses: { ...ok('Will be triaged again', { type: 'object', additionalProperties: true }), ...error(404, 'Not found, or not an admin') },
         }),
     },
 

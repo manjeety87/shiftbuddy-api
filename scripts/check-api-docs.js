@@ -9,7 +9,7 @@ const spec = require(path.join(SRC, 'docs', 'openapi'));
 // "/api/shifts" ← shiftRoutes ← './routes/shift.routes'
 const appSource = fs.readFileSync(path.join(SRC, 'app.js'), 'utf8');
 const routeFiles = Object.fromEntries([...appSource.matchAll(/const (\w+) = require\('\.\/routes\/([\w.]+)'\)/g)].map(([, name, file]) => [name, file]));
-const mounts = [...appSource.matchAll(/app\.use\('\/api(\/[\w-]+)', (\w+)\)/g)].map(([, prefix, name]) => ({ prefix, file: routeFiles[name] }));
+const mounts = [...appSource.matchAll(/app\.use\('\/api(\/[\w/-]+)', (\w+)\)/g)].map(([, prefix, name]) => ({ prefix, file: routeFiles[name] }));
 
 const implemented = mounts.flatMap(({ prefix, file }) => {
     const source = fs.readFileSync(path.join(SRC, 'routes', `${file}.js`), 'utf8');
