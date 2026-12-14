@@ -83,6 +83,14 @@ module.exports = {
             responses: { ...ok('The user', ref('User')) },
         }),
     },
+    '/auth/access': {
+        get: op({
+            tag,
+            summary: 'What the signed-in user may do in the admin pages',
+            description: 'Roles (`owner` from OWNER_EMAILS, `admin` added by an owner) and their permissions, read fresh from the server. The app uses it only to show or hide the Admin menu; every admin route checks again itself.',
+            responses: { ...ok('Access', { type: 'object', properties: { roles: { type: 'array', items: { type: 'string' } }, permissions: { type: 'array', items: { type: 'string' } } } }) },
+        }),
+    },
     '/auth/getCurrentUser': {
         get: op({
             tag,

@@ -13,6 +13,7 @@ const { stopToken } = require('../utils/emailTokens');
 const { recordErrorAsync } = require('./errorLog.service');
 const { triagePending } = require('./errorTriage.service');
 const { sendBugAlerts, pruneErrors } = require('./errorAlert.service');
+const { pruneAudit } = require('./roles.service');
 
 // Change emails to the people a schedule is shared with. State, not events: each share
 // keeps the view its viewer last received (notifiedSnapshot), and a run emails the
@@ -315,6 +316,7 @@ const runEmailJobs = (now = new Date()) => {
                 lastReconcile = now.getTime();
                 await reconcileAll(now);
                 await pruneErrors({ now }).catch((err) => console.error('Pruning errors failed:', err.message));
+                await pruneAudit({ now }).catch((err) => console.error('Pruning the admin history failed:', err.message));
             }
         } finally {
             running = null;

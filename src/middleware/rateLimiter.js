@@ -43,6 +43,9 @@ const weatherLimiter = createLimiter({ windowMs: MINUTE_MS, max: 60, message: 'T
 // Crash reports from the web app: a broken page can loop, so a few a minute is plenty
 const errorReportLimiter = createLimiter({ windowMs: MINUTE_MS, max: 10, message: 'Too many reports.' });
 
+// Admin pages: a person reading errors or managing admins never needs more
+const adminLimiter = createLimiter({ windowMs: MINUTE_MS, max: 60, message: 'Too many requests. Please wait a moment.' });
+
 const inviteLimiter = createLimiter({ windowMs: 60 * MINUTE_MS, max: 30, message: 'Too many invites. Please try again later.' });
 
 // Each scan is a paid Gemini call; nobody scans this many schedules by hand
@@ -56,6 +59,7 @@ const statementLimiter = createLimiter({ windowMs: 60 * MINUTE_MS, max: 60, mess
 const assistantLimiter = createLimiter({ windowMs: MINUTE_MS, max: 20, message: 'That’s a lot of requests — give the assistant a moment.' });
 
 module.exports = {
+    adminLimiter,
     errorReportLimiter,
     assistantLimiter,
     authLimiter,

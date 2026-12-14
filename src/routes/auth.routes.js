@@ -2,6 +2,10 @@ const express = require('express');
 const authController = require('../controllers/auth.controller');
 const validate = require('../middleware/validate.middleware');
 const requireAuth = require('../middleware/auth.middleware');
+const asyncHandler = require('../utils/asyncHandler');
+const ApiResponse = require('../utils/ApiResponse');
+const { accessOf } = require('../services/roles.service');
+const { permissionsOf } = require('../domain/permissions');
 const { authLimiter, emailCodeLimiter, refreshLimiter } = require('../middleware/rateLimiter');
 const { registerSchema, loginSchema, refreshTokenSchema, googleAuthSchema, resetPasswordSchema, forgotPasswordSchema, appleAuthSchema, changePasswordSchema } = require('../validation/auth.validation');
 const { restoreAccountSchema } = require('../validation/account.validation');
@@ -23,6 +27,11 @@ router.post('/reset-password', emailCodeLimiter, validate(resetPasswordSchema), 
 
 // The signed-in user
 router.get('/me', requireAuth, getCurrentLoggedInUser);
+// What this person may do in the admin pages (roles and permissions, read fresh from the server)
+router.get('/access', requireAuth, asyncHandler(async (req, res) => {
+    const { roles: held } = await accessOf(req.user.id);
+    res.status(200).json(new ApiResponse(200, { roles: held, permissions: permissionsOf(held) }, 'Access'));
+}));
 router.get('/getCurrentUser', requireAuth, getCurrentLoggedInUser); // older app builds call this name
 router.post('/logout', requireAuth, logout);
 router.patch('/profile', requireAuth, validate(updateProfileSchema), updateProfile);

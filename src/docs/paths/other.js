@@ -2,6 +2,7 @@ const share = require('../../validation/share.validation');
 const geocode = require('../../validation/geocode.validation');
 const transit = require('../../validation/transit.validation');
 const { errorReportSchema, errorListQuerySchema, errorStatusSchema } = require('../../validation/errors.validation');
+const { grantSchema } = require('../../validation/admin.validation');
 const { op, ok, ref, errors, error, pathParam } = require('../helpers');
 
 module.exports = {
@@ -76,6 +77,28 @@ module.exports = {
             summary: 'Ask the triage agent to look again on its next run (admins only)',
             description: 'Clears the verdict and the emailed mark; the next email-jobs run triages it, and a bug verdict is emailed again.',
             responses: { ...ok('Will be triaged again', { type: 'object', additionalProperties: true }), ...error(404, 'Not found, or not an admin') },
+        }),
+    },
+    '/admin/people': {
+        get: op({
+            tag: 'Admin',
+            summary: 'Owners, admins and the admin history (owners only)',
+            description: 'Owners come from OWNER_EMAILS (verified accounts only) and can’t be changed here. Admins are added by an owner. The history lists every grant, removal and refused attempt at an admin page (last 100; kept 180 days). Anyone but an owner gets 404.',
+            responses: { ...ok('People', { type: 'object', additionalProperties: true }), ...error(404, 'Not an owner') },
+        }),
+        post: op({
+            tag: 'Admin', body: grantSchema,
+            summary: 'Make an existing, verified account an admin (owners only)',
+            description: 'Step-up first: the owner’s password, or — for an owner without one (Google/Apple sign-in) — a sign-in on this device in the last 10 minutes.',
+            responses: { ...ok('Admin added', { type: 'object', additionalProperties: true }), ...error(403, 'Wrong password, or sign in again'), ...error(404, 'No verified account with that email, or not an owner'), ...error(409, 'Already an admin or an owner') },
+        }),
+    },
+    '/admin/people/{userId}': {
+        delete: op({
+            tag: 'Admin', params: [pathParam('userId', 'The admin to remove')],
+            summary: 'Remove an admin (owners only)',
+            description: 'Owners can’t be removed here — they come from OWNER_EMAILS.',
+            responses: { ...ok('Admin removed', { type: 'object', additionalProperties: true }), ...error(404, 'Not an admin, or not an owner') },
         }),
     },
 

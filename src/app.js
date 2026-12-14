@@ -18,6 +18,7 @@ const emailsRoutes = require('./routes/emails.routes');
 const internalRoutes = require('./routes/internal.routes');
 const errorsRoutes = require('./routes/errors.routes');
 const adminErrorsRoutes = require('./routes/adminErrors.routes');
+const adminPeopleRoutes = require('./routes/adminPeople.routes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./utils/errorHandler');
 const setupChecks = require('./utils/setupChecks');
@@ -78,6 +79,7 @@ app.use('/api/emails', emailsRoutes);
 app.use('/api/internal', internalRoutes);
 app.use('/api/errors', errorsRoutes);
 app.use('/api/admin/errors', adminErrorsRoutes);
+app.use('/api/admin/people', adminPeopleRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

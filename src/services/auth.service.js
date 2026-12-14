@@ -1,5 +1,4 @@
 const bcrypt = require('bcryptjs');
-const { isAdminEmail } = require('../middleware/requireAdmin');
 const { OAuth2Client } = require('google-auth-library');
 const appleSignin = require('apple-signin-auth');
 const prisma = require('../config/prisma');
@@ -36,8 +35,6 @@ const toPublicUser = (user) => ({
     commuteMode: user.commuteMode,
     arrivalBufferMinutes: user.arrivalBufferMinutes,
     timeZone: user.timeZone ?? null,
-    // Can open the Errors page (ADMIN_EMAILS); the page doesn't exist for anyone else
-    isAdmin: isAdminEmail(user.email),
     features: resolveFeatures(user.features),
     homeLocation:
         user.homeLatitude != null && user.homeLongitude != null

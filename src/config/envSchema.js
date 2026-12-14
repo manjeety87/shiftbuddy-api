@@ -45,7 +45,10 @@ const schema = z.object({
     EMAIL_ALLOWLIST: list,
     // Where bug emails from the triage agent go (Mann); unset = none are sent
     ALERT_EMAIL: z.string().email().optional(),
-    // Accounts that can open the Errors page (comma-separated emails)
+    // The owners (comma-separated emails): every admin permission, and they choose the admins.
+    // Verified accounts only. Never stored, so nobody can remove an owner from inside the app.
+    OWNER_EMAILS: list,
+    // Old name for OWNER_EMAILS, read only while OWNER_EMAILS is empty
     ADMIN_EMAILS: list,
     API_CONTACT_EMAIL: z.string().default('shiftbuddy-app'),
     API_DOCS: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),

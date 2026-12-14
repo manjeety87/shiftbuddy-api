@@ -56,6 +56,7 @@ model User {
   jobs     Job[]
   shifts   Shift[]
   sessions Session[]
+  roles    UserRole[] @relation("roleHolder")
   timeEntries TimeEntry[]
 
   sharesGiven   ShareGrant[] @relation("SharesGiven")
@@ -311,4 +312,35 @@ model ErrorSample {
 
   @@index([groupId, at])
   @@map("error_samples")
+}
+
+// Admins (owners come from OWNER_EMAILS and are never stored). Added and removed by an owner.
+model UserRole {
+  id          String   @id @default(uuid())
+  userId      String
+  role        String // admin
+  grantedById String?
+  createdAt   DateTime @default(now())
+
+  user User @relation("roleHolder", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@map("user_roles")
+}
+
+// Every grant, removal and refused attempt at an admin page (kept 180 days).
+model AdminAudit {
+  id           String   @id @default(uuid())
+  at           DateTime @default(now())
+  actorId      String?
+  actorEmail   String?
+  action       String // grant | revoke | denied
+  targetUserId String?
+  targetEmail  String?
+  role         String?
+  detail       String?
+  ip           String?
+
+  @@index([at])
+  @@map("admin_audit")
 }

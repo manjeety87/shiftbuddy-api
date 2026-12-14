@@ -1,15 +1,28 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { isAdminEmail } = require('../src/middleware/requireAdmin');
 const { errorStatusSchema, errorListQuerySchema } = require('../src/validation/errors.validation');
 const { filterWhere } = require('../src/services/adminErrors.service');
 
-test('admins come from ADMIN_EMAILS, whatever the case', () => {
-    const env = { ADMIN_EMAILS: ['Mann@Example.com'] };
-    assert.equal(isAdminEmail('mann@example.com', env), true);
-    assert.equal(isAdminEmail('other@example.com', env), false);
-    assert.equal(isAdminEmail(undefined, env), false);
-    assert.equal(isAdminEmail('mann@example.com', { ADMIN_EMAILS: [] }), false);
+const roles = require('../src/services/roles.service');
+const { requirePermission } = require('../src/middleware/requirePermission');
+
+const run = (middleware, req) => new Promise((resolve) => middleware(req, {}, (err) => resolve(err ?? null)));
+const request = { method: 'GET', originalUrl: '/api/admin/people?x=1', ip: '1.1.1.1', user: { id: 'u1', email: 'someone@example.com' } };
+
+test('someone without the permission gets a 404 and a line in the history', async (t) => {
+    t.mock.method(roles, 'accessOf', async () => ({ user: { id: 'u1' }, roles: ['admin'] }));
+    const denied = [];
+    t.mock.method(roles, 'recordDenied', async (user, path) => denied.push(path));
+    const err = await run(requirePermission('admins:manage'), { ...request });
+    assert.equal(err.statusCode, 404);
+    assert.deepEqual(denied, ['GET /api/admin/people']);
+});
+
+test('someone with it goes through, with their roles on the request', async (t) => {
+    t.mock.method(roles, 'accessOf', async () => ({ user: { id: 'u1' }, roles: ['admin'] }));
+    const req = { ...request };
+    assert.equal(await run(requirePermission('errors:read'), req), null);
+    assert.deepEqual(req.roles, ['admin']);
 });
 
 test('the Errors page filters and status changes are checked', () => {
