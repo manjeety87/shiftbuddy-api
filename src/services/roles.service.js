@@ -55,8 +55,14 @@ const recordDenied = async (user, path, { db = prisma, now = new Date(), ip } = 
     await audit({ at: now, actorId: user?.id ?? null, actorEmail: user?.email ?? null, action: 'denied', detail: String(path).slice(0, 200), ip: ip ?? null }, { db });
 };
 
+const notSetUp = (err) => {
+    if (err.code === 'P2021') throw new ApiError(503, 'Admins aren’t set up on this server yet — run the latest database migration (prisma migrate deploy).');
+    throw err;
+};
+
 /** The People page: owners (from the settings), admins, and the latest history. */
-const listPeople = async ({ db = prisma, env: config = env } = {}) => {
+const listPeople = (options) => listPeopleFrom(options).catch(notSetUp);
+const listPeopleFrom = async ({ db = prisma, env: config = env } = {}) => {
     const emails = ownerEmails(config);
     const ownerAccounts = await db.user.findMany({ where: { email: { in: emails } }, select: { id: true, name: true, email: true, isEmailVerified: true } });
     const owners = emails.map((email) => {
@@ -85,15 +91,15 @@ const grantAdmin = async (actor, { email, password }, { db = prisma, env: config
     const target = await db.user.findUnique({ where: { email: normal(email) }, select: { id: true, email: true, isEmailVerified: true, deletionRequestedAt: true } });
     if (!target || !target.isEmailVerified || target.deletionRequestedAt) throw new ApiError(404, 'No verified ShiftBuddy account uses this email. They need to sign up and confirm their email first.', { code: 'NO_VERIFIED_ACCOUNT' });
     if (ownerEmails(config).includes(normal(target.email))) throw new ApiError(409, 'That’s an owner already', { code: 'ALREADY_OWNER' });
-    if (await db.userRole.findUnique({ where: { userId_role: { userId: target.id, role: 'admin' } } })) throw new ApiError(409, 'They’re an admin already', { code: 'ALREADY_ADMIN' });
+    if (await db.userRole.findUnique({ where: { userId_role: { userId: target.id, role: 'admin' } } }).catch(notSetUp)) throw new ApiError(409, 'They’re an admin already', { code: 'ALREADY_ADMIN' });
 
-    await db.userRole.create({ data: { userId: target.id, role: 'admin', grantedById: actor.id } });
+    await db.userRole.create({ data: { userId: target.id, role: 'admin', grantedById: actor.id } }).catch(notSetUp);
     await audit({ at: now, actorId: actor.id, actorEmail: actor.email, action: 'grant', targetUserId: target.id, targetEmail: target.email, role: 'admin', ip: ip ?? null }, { db });
 };
 
 /** An owner removes an admin. Owners aren't stored, so they can't be removed here. */
 const revokeAdmin = async (actor, userId, { db = prisma, now = new Date(), ip } = {}) => {
-    const row = await db.userRole.findUnique({ where: { userId_role: { userId, role: 'admin' } } });
+    const row = await db.userRole.findUnique({ where: { userId_role: { userId, role: 'admin' } } }).catch(notSetUp);
     if (!row) throw new ApiError(404, 'That person isn’t an admin');
     const target = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
     await db.userRole.delete({ where: { userId_role: { userId, role: 'admin' } } });

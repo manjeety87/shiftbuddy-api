@@ -270,12 +270,28 @@ Design: `docs/superpowers/specs/2026-12-10-error-tracking-design.md`.
   one that comes back reopens as a regression.
 - **Emailed**: `bug` only (and untriaged spikes of 50/h), to `ALERT_EMAIL`, **at most 5 a
   UTC day** (`services/errorAlert.service.js`). Non-bugs untouched for 30 days are pruned.
-- **Errors page**: `/admin/errors` in the web app, for the accounts in `ADMIN_EMAILS`
-  (everyone else: 404). API under `/api/admin/errors`.
-- **Settings on Render**: `ALERT_EMAIL` (where bug emails go), `ADMIN_EMAILS` (comma-separated).
+- **Errors page**: `/admin/errors` in the web app, for owners and admins (§7c; everyone
+  else: 404). API under `/api/admin/errors`.
+- **Settings on Render**: `ALERT_EMAIL` (where bug emails go).
 - **Keeping the server awake (optional)**: cron-job.org `GET <api>/health` every 10 min
   from 07:00 to 01:00 Toronto (≈540 of the 750 free hours/month). The web app shows
   "Waking up ShiftBuddy…" and waits when it's asleep either way.
+
+## 7c. Roles: owners and admins
+
+Design: `docs/superpowers/specs/2026-12-14-roles-design.md`. OWASP: deny by default, least
+privilege, checked on the server every request, every permission change logged.
+
+- **Owners**: the verified accounts whose email is in `OWNER_EMAILS` (Render, comma-separated;
+  `ADMIN_EMAILS` is read as the old name). Never stored → can't be removed from the app.
+- **Admins**: added and removed by an owner on `/admin/people` (existing verified accounts
+  only; the owner re-enters their password, or — no password — signed in within 10 min).
+  Stored in `user_roles`.
+- **Permissions** (`domain/permissions.js`): `errors:read`, `errors:manage` → owner, admin;
+  `admins:manage` → owner. Routes use `requirePermission('…')` after `requireAuth`. Refused → 404.
+- **History** (`admin_audit`): grants, removals, refused attempts (once a minute per person
+  and path); 180 days. `GET /api/auth/access` tells the app whether to show the Admin menu.
+- A new admin permission: add it to `PERMISSIONS`, guard the route with `requirePermission`.
 
 ## 8. Scripts
 

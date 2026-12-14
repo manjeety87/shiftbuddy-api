@@ -97,3 +97,8 @@ test('a refused attempt is written once a minute per person and page, not on eve
     await roles.recordDenied({ id: 'x1', email: 'x@example.com' }, '/api/admin/people', { db, now: new Date(now.getTime() + 5000) });
     assert.equal(db.writes.filter(([kind]) => kind === 'audit').length, 1);
 });
+
+test('before the migration, the People page says what to do instead of failing', async () => {
+    const db = fakeDb({ users: [owner], rolesTableMissing: true });
+    await assert.rejects(roles.listPeople({ db, env }), (err) => err.statusCode === 503 && /migration/i.test(err.message));
+});
