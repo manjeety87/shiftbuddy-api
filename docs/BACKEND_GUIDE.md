@@ -296,6 +296,23 @@ privilege, checked on the server every request, every permission change logged.
   and path); 180 days. `GET /api/auth/access` tells the app whether to show the Admin menu.
 - A new admin permission: add it to `PERMISSIONS`, guard the route with `requirePermission`.
 
+## 7d. Lifecycle emails
+
+Design: `docs/superpowers/specs/2026-12-14-lifecycle-emails-design.md`. Decided in
+`domain/lifecycle.js`, sent by `services/lifecycle.service.js`, recorded in `lifecycle_emails`
+(never twice). Nothing promotional (CASL).
+
+- **Check-ins** (every 15 min in the email jobs; one per person every 3 days, switch
+  `tipsEmails`): confirm your email (24 h, unverified), get started (48 h, no shift), last
+  nudge (7 days, still none), a question (14 days after the first shift; replies to
+  `FEEDBACK_REPLY_TO`, unset → not sent), win-back (30 quiet days, once per quiet spell).
+- **Week ahead** (switch `weeklyPreview`): Sunday 6 PM local, or 30 min after a shift on at
+  6 PM; only when next week has shifts. Needs two more cron-job.org pings (UTC):
+  `0,30 20-23 * * 0` and `0,30 0-4 * * 1`.
+- **New sign-in** (switch `signInAlerts`): at sign-in, when the device kind is new for the
+  account (not the first sign-in ever).
+- **Setting on Render**: `FEEDBACK_REPLY_TO` (where replies to the question go).
+
 ## 8. Scripts
 
 | Command | What |
