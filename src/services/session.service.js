@@ -3,6 +3,7 @@ const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
 const { generateAccessToken, generateRefreshToken, verifyRefreshToken, expiryOf, hashToken } = require('../utils/token');
 const { graceAllows } = require('../domain/sessionGrace');
+const { sendSignInAlert } = require('./lifecycle.service');
 
 // A session = one signed-in device or browser. Signing in starts one, every
 // refresh swaps its refresh token for a new one (rotation), signing out ends it.
@@ -23,12 +24,16 @@ const issueTokens = (user, sessionId) => {
 const startSession = async (user, context = {}) => {
     const id = crypto.randomUUID();
     const { stored, ...tokens } = issueTokens(user, id);
+    // Devices already signed in, for the "new sign-in" email (a new kind of device only)
+    const others = await prisma.session.findMany({ where: { userId: user.id, expiresAt: { gt: new Date() } }, select: { userAgent: true } }).catch(() => []);
 
     await prisma.$transaction([
         // Housekeeping while we're here: sessions nobody refreshed before they ran out
         prisma.session.deleteMany({ where: { userId: user.id, expiresAt: { lt: new Date() } } }),
         prisma.session.create({ data: { id, userId: user.id, userAgent: context.userAgent?.slice(0, USER_AGENT_MAX), ...stored } }),
     ]);
+    // Not awaited: signing in never waits on an email
+    void sendSignInAlert({ user, userAgent: context.userAgent, otherUserAgents: others.map((session) => session.userAgent).filter(Boolean) });
     return tokens;
 };
 

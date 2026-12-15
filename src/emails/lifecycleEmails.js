@@ -103,7 +103,7 @@ const newSignIn = async ({ device, when, webUrl, stopUrl }) => ({
     ...(await renderEmail({
         preheader: `${device}, ${when}.`,
         heading: 'New sign-in to your account',
-        lede: `Your ShiftBuddy account was just signed in to on ${device}.`,
+        lede: `Someone just signed in to your ShiftBuddy account on ${device}.`,
         blocks: [
             facts([
                 ['Device', device],

@@ -14,6 +14,7 @@ const { recordErrorAsync } = require('./errorLog.service');
 const { triagePending } = require('./errorTriage.service');
 const { sendBugAlerts, pruneErrors } = require('./errorAlert.service');
 const { pruneAudit } = require('./roles.service');
+const { sendCheckIns, sendWeekPreviews, previewWindow } = require('./lifecycle.service');
 
 // Change emails to the people a schedule is shared with. State, not events: each share
 // keeps the view its viewer last received (notifiedSnapshot), and a run emails the
@@ -291,6 +292,8 @@ const RECONCILE_EVERY_MS = 6 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
 let running = null;
 let lastReconcile = 0;
+const CHECK_INS_EVERY_MS = 15 * 60 * 1000;
+let lastCheckIns = 0;
 
 /** Tuesday 23:00 UTC to Thursday 09:00 UTC: some North American evening is a reminder evening (Alaska's 11:30 PM is 08:30 UTC). */
 const reminderWindow = (now) => {
@@ -312,6 +315,12 @@ const runEmailJobs = (now = new Date()) => {
             await triagePending({ now }).catch((err) => console.error('Error triage failed:', err.message));
             if (!invites.quota) await sendBugAlerts({ now }).catch((err) => console.error('Bug emails failed:', err.message));
             if (!invites.quota && reminderWindow(now)) await sendReminders(now);
+            // Lifecycle emails: the Sunday preview in its window; check-ins every 15 minutes
+            if (!invites.quota && previewWindow(now)) await sendWeekPreviews({ now }).catch((err) => console.error('Week previews failed:', err.message));
+            if (!invites.quota && now - lastCheckIns >= CHECK_INS_EVERY_MS) {
+                lastCheckIns = now.getTime();
+                await sendCheckIns({ now }).catch((err) => console.error('Check-ins failed:', err.message));
+            }
             if (now - lastReconcile >= RECONCILE_EVERY_MS) {
                 lastReconcile = now.getTime();
                 await reconcileAll(now);

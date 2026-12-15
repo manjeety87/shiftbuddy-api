@@ -43,6 +43,8 @@ const schema = z.object({
     EMAIL_JOBS: z.enum(['on', 'off']).optional(),
     // Outside production, the only addresses that get mail (everything else is logged)
     EMAIL_ALLOWLIST: list,
+    // Replies to the "How's ShiftBuddy working for you?" email go here (Mann); unset = that email isn't sent
+    FEEDBACK_REPLY_TO: z.string().email().optional(),
     // Where bug emails from the triage agent go (Mann); unset = none are sent
     ALERT_EMAIL: z.string().email().optional(),
     // The owners (comma-separated emails): every admin permission, and they choose the admins.
