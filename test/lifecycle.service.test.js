@@ -82,17 +82,50 @@ test('the week ahead goes on Sunday at its time, once, only with shifts next wee
     assert.equal((await svc.sendWeekPreviews({ db: fakeDb({ users: [user()], shifts }), send: async () => assert.fail('early'), now: early, webUrl: 'https://x' })).sent, 0);
 });
 
+test('sign-in alerts: a device kind seen in the last 90 days is known (log out and in: no email); a new one alerts once', async () => {
+    const chromeMac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Mobile Safari/604.1';
+    const rows = [];
+    const db = {
+        lifecycleEmail: {
+            findMany: async () => rows.filter((row) => row.kind === 'knownDevice'),
+            upsert: async ({ create, update, where }) => {
+                const found = rows.find((row) => row.key === where.userId_kind_key.key);
+                if (found) Object.assign(found, update);
+                else rows.push({ ...create });
+            },
+        },
+    };
+    const mailbox = [];
+    const send = async (message) => (mailbox.push(message), {});
+    const user = { id: 'u1', email: 'p@test.local', isEmailVerified: true, features: {} };
+    const signIn = (userAgent, at, others = []) => svc.sendSignInAlert({ user, userAgent, otherUserAgents: others, send, now: at, webUrl: 'https://x', db });
+
+    await signIn(chromeMac, now); // the very first sign-in: remembered, no email
+    await signIn(chromeMac, new Date(now.getTime() + 3600e3)); // logged out and in again
+    await signIn(chromeMac, new Date(now.getTime() + 30 * 24 * 3600e3)); // a month later
+    assert.equal(mailbox.length, 0);
+    await signIn(iphone, new Date(now.getTime() + 31 * 24 * 3600e3)); // a new kind of device
+    assert.equal(mailbox.length, 1);
+    await signIn(iphone, new Date(now.getTime() + 32 * 24 * 3600e3));
+    assert.equal(mailbox.length, 1);
+    // Not seen for more than 90 days: new again
+    await signIn(chromeMac, new Date(now.getTime() + 125 * 24 * 3600e3));
+    assert.equal(mailbox.length, 2);
+});
+
 test('a sign-in alert only for a new kind of device, with the switch on, for a verified account', async () => {
     const sentMail = [];
+    const noHistory = { lifecycleEmail: { findMany: async () => [], upsert: async () => ({}) } };
     const send = async (mail) => (sentMail.push(mail), {});
     const chrome = 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36';
     const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Mobile Safari/604.1';
     const base = { id: 'u1', email: 'p@test.local', isEmailVerified: true, features: {} };
-    await svc.sendSignInAlert({ user: base, userAgent: chrome, otherUserAgents: [iphone], send, now, webUrl: 'https://x' });
+    await svc.sendSignInAlert({ user: base, userAgent: chrome, otherUserAgents: [iphone], send, now, webUrl: 'https://x', db: noHistory });
     assert.equal(sentMail.length, 1);
     assert.match(sentMail[0].text, /Chrome on Windows/);
-    await svc.sendSignInAlert({ user: base, userAgent: chrome, otherUserAgents: [chrome], send, now, webUrl: 'https://x' });
-    await svc.sendSignInAlert({ user: { ...base, features: { signInAlerts: false } }, userAgent: chrome, otherUserAgents: [iphone], send, now, webUrl: 'https://x' });
-    await svc.sendSignInAlert({ user: { ...base, isEmailVerified: false }, userAgent: chrome, otherUserAgents: [iphone], send, now, webUrl: 'https://x' });
+    await svc.sendSignInAlert({ user: base, userAgent: chrome, otherUserAgents: [chrome], send, now, webUrl: 'https://x', db: noHistory });
+    await svc.sendSignInAlert({ user: { ...base, features: { signInAlerts: false } }, userAgent: chrome, otherUserAgents: [iphone], send, now, webUrl: 'https://x', db: noHistory });
+    await svc.sendSignInAlert({ user: { ...base, isEmailVerified: false }, userAgent: chrome, otherUserAgents: [iphone], send, now, webUrl: 'https://x', db: noHistory });
     assert.equal(sentMail.length, 1);
 });

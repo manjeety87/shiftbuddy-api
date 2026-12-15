@@ -159,13 +159,33 @@ const previewWindow = (now) => {
     return (day === 0 && hour >= 20) || (day === 1 && hour < 5);
 };
 
-/** A new kind of device signed in: tell the account's owner (verified accounts, switch on). Never throws. */
-const sendSignInAlert = async ({ user, userAgent, otherUserAgents, send = sendEmail, now = new Date(), webUrl = env.WEB_APP_URL }) => {
+const KNOWN_FOR_MS = 90 * DAY_MS;
+
+/**
+ * A sign-in from a kind of device ("Chrome on Mac") this account hasn't used in 90 days:
+ * tell its owner. Every sign-in refreshes its device kind, so signing out and back in on
+ * the same browser is never news; the very first sign-in isn't either. Device kinds are
+ * kept as 'knownDevice' rows in lifecycle_emails (key: the kind, sentAt: last seen).
+ * Before that table exists: compared with the devices signed in now. Never throws.
+ */
+const sendSignInAlert = async ({ user, userAgent, otherUserAgents = [], send = sendEmail, now = new Date(), webUrl = env.WEB_APP_URL, db = prisma }) => {
     try {
-        if (!user?.isEmailVerified || !resolveFeatures(user.features).signInAlerts || !isNewDevice(userAgent, otherUserAgents)) return;
+        const device = deviceOf(userAgent);
+        let isNew;
+        try {
+            const known = await db.lifecycleEmail.findMany({ where: { userId: user.id, kind: 'knownDevice' }, select: { key: true, sentAt: true } });
+            const seenRecently = known.some((row) => row.key === device && now - new Date(row.sentAt) < KNOWN_FOR_MS) || otherUserAgents.some((other) => deviceOf(other) === device);
+            const firstEver = known.length === 0 && otherUserAgents.length === 0;
+            isNew = !seenRecently && !firstEver;
+            await db.lifecycleEmail.upsert({ where: { userId_kind_key: { userId: user.id, kind: 'knownDevice', key: device } }, create: { userId: user.id, kind: 'knownDevice', key: device, sentAt: now }, update: { sentAt: now } });
+        } catch (err) {
+            if (!tableMissing(err)) throw err;
+            isNew = isNewDevice(userAgent, otherUserAgents);
+        }
+        if (!isNew || !user?.isEmailVerified || !resolveFeatures(user.features).signInAlerts) return;
         const stop = stopUrl(user.id, 'signInAlerts', webUrl);
         const when = DateTime.fromJSDate(now, { zone: user.timeZone || 'America/Toronto' }).toFormat('LLL d, h:mm a ZZZZ');
-        const email = await mail.newSignIn({ device: deviceOf(userAgent), when, webUrl, stopUrl: stop });
+        const email = await mail.newSignIn({ device, when, webUrl, stopUrl: stop });
         await send({ to: user.email, ...email, headers: unsubscribe(stop) });
     } catch (err) {
         console.error('Sign-in alert not sent:', err.message);
