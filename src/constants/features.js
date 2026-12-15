@@ -28,6 +28,12 @@ const FEATURE_DEFAULTS = {
     shareChangeEmails: true,
     /** Tuesday (and Wednesday) evening: an email when next week has no shifts yet */
     weekReminder: true,
+    /** Check-ins: getting started (no shift yet), a question after two weeks, after a quiet month */
+    tipsEmails: true,
+    /** Sunday evening: next week's shifts, hours and pay */
+    weeklyPreview: true,
+    /** An email when a new kind of device or browser signs in */
+    signInAlerts: true,
 };
 
 const FEATURE_KEYS = Object.keys(FEATURE_DEFAULTS);

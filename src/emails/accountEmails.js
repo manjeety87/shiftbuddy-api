@@ -49,16 +49,16 @@ const restoredEmail = async () => ({
 const welcomeEmail = async ({ name, webUrl }) => ({
     subject: 'Welcome to ShiftBuddy',
     ...(await renderEmail({
-        preheader: 'Every shift from every job, in one calendar.',
+        preheader: 'Add your first shift — or scan a photo of your schedule.',
         heading: `Welcome to ShiftBuddy, ${name}`,
         lede: 'Every shift from every job, in one calendar you can trust.',
         blocks: [
             paragraphs([
-                'Start with your jobs, then add your shifts. Got your schedule as a photo or a text? Scan it and ShiftBuddy reads the shifts for you.',
-                'Share your schedule with someone at home, and they’ll get an email whenever a shift changes.',
+                'One thing to do first: <strong>add your first shift</strong>. Type it in, or scan a photo or screenshot of your schedule and ShiftBuddy reads the shifts for you.',
+                'After that, your week, your hours and your clashes are in one place — on the web and on your phone.',
             ]),
         ],
-        button: { label: 'Open ShiftBuddy', url: `${webUrl}/home` },
+        button: { label: 'Add your first shift', url: `${webUrl}/shifts` },
         footer: { text: 'You get this because you created a ShiftBuddy account.' },
     })),
 });

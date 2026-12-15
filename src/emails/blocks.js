@@ -43,6 +43,22 @@ const changeRows = (days) => {
     return { mjml: `<mj-table padding="0 0 4px" cellpadding="0">${rows.join('')}</mj-table>`, text };
 };
 
+/** A week's shifts: a date tile edged in the job's colour, the time, the job. */
+const shiftRows = (days) => {
+    const rows = days.map((day, index) => {
+        const divider = index > 0 ? `border-top:1px solid ${COLORS.line};` : '';
+        return (
+            `<tr><td style="padding:${index > 0 ? 12 : 0}px 0 12px;${divider}"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;"><tr>` +
+            tile(day, day.jobColor) +
+            `<td style="padding-left:14px;vertical-align:middle;">` +
+            `<div class="sb-ink" style="font-size:16px;line-height:22px;font-weight:600;color:${COLORS.ink};font-variant-numeric:tabular-nums;">${e(day.time)}</div>` +
+            `<div class="sb-soft" style="font-size:13px;line-height:18px;color:${COLORS.soft};padding-top:2px;"><span style="display:inline-block;width:8px;height:8px;border-radius:4px;background:${e(day.jobColor)};margin-right:6px;"></span>${e(day.job)}</div>` +
+            '</td></tr></table></td></tr>'
+        );
+    });
+    return { mjml: `<mj-table padding="0 0 16px" cellpadding="0">${rows.join('')}</mj-table>`, text: days.map((day) => `${day.weekday} ${day.day} ${day.month}: ${day.time} (${day.job})`) };
+};
+
 /** Label on the left, value on the right ("Shared by — Mann"). */
 const facts = (rows) => ({
     mjml:
@@ -98,4 +114,4 @@ const codeBlock = (text) => ({
     text: [text],
 });
 
-module.exports = { changeRows, facts, emptyWeek, codeTiles, paragraphs, note, codeBlock };
+module.exports = { changeRows, shiftRows, facts, emptyWeek, codeTiles, paragraphs, note, codeBlock };

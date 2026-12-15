@@ -3,7 +3,7 @@ const { createHash, createHmac, timingSafeEqual } = require('crypto');
 // The "Stop these emails" link works without signing in, so it carries a signed token
 // that can only switch off one kind of email for one person, and nothing else.
 
-const FEATURES = ['shareChangeEmails', 'weekReminder'];
+const FEATURES = ['shareChangeEmails', 'weekReminder', 'tipsEmails', 'weeklyPreview', 'signInAlerts'];
 
 // A key used only for these links, derived from the server's secret
 const keyFrom = (secret) => createHash('sha256').update(`${secret}:email-stop`).digest();

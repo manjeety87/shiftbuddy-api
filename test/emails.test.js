@@ -96,12 +96,12 @@ test('every account email renders on the template', async () => {
     assert.match((await deletionEmail(new Date('2027-01-08T00:00:00Z'))).text, /January 8, 2027/);
 });
 
-test('welcome email names the person and links to WEB_APP_URL/home', async () => {
+test('welcome email names the person and links to WEB_APP_URL/shifts (its one action: the first shift)', async () => {
     const { subject, html, text } = await welcomeEmail({ name: 'Mann <3', webUrl: 'https://app.example.com' });
     assert.match(subject, /Welcome to ShiftBuddy/);
     assert.match(html, /Mann &lt;3/);
-    assert.match(html, /href="https:\/\/app\.example\.com\/home"/);
-    assert.match(text, /https:\/\/app\.example\.com\/home/);
+    assert.match(html, /href="https:\/\/app\.example\.com\/shifts"/);
+    assert.match(text, /https:\/\/app\.example\.com\/shifts/);
 });
 
 test('dark mode keeps the tiles filled and the grey text readable', async () => {

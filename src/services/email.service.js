@@ -11,7 +11,7 @@ const resend = new Resend(env.RESEND_API_KEY);
  * within 24 h, so a retry after "sent, but the 'sent' mark failed to save" isn't a
  * second email. Returns null when the address may not be mailed from here (logged).
  */
-const send = async ({ to, subject, html, text, idempotencyKey, headers }) => {
+const send = async ({ to, subject, html, text, idempotencyKey, headers, replyTo }) => {
   if (!mayEmail(to, env)) {
     console.info(`Email to ${to} not sent (${env.isProduction ? 'reserved test domain' : 'not in EMAIL_ALLOWLIST'}): ${subject}`);
     return null;
@@ -24,6 +24,7 @@ const send = async ({ to, subject, html, text, idempotencyKey, headers }) => {
       html,
       text,
       ...(headers && { headers }),
+      ...(replyTo && { replyTo }),
     },
     idempotencyKey ? { idempotencyKey } : undefined,
   );

@@ -358,3 +358,17 @@ model AdminAudit {
   @@index([at])
   @@map("admin_audit")
 }
+
+// Lifecycle emails already sent (docs/superpowers/specs/2026-12-14-lifecycle-emails-design.md):
+// key is "once", a week's Monday (the Sunday preview), or the last-active day (win-back).
+model LifecycleEmail {
+  id     String   @id @default(uuid())
+  userId String
+  kind   String
+  key    String
+  sentAt DateTime @default(now())
+
+  @@unique([userId, kind, key])
+  @@index([userId, sentAt])
+  @@map("lifecycle_emails")
+}

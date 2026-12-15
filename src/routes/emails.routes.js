@@ -10,7 +10,13 @@ const { COLORS, FONT } = require('../emails/theme');
 
 const router = express.Router();
 
-const WHAT = { shareChangeEmails: 'emails when a shared schedule changes', weekReminder: 'the weekly reminder when next week is empty' };
+const WHAT = {
+    shareChangeEmails: 'emails when a shared schedule changes',
+    weekReminder: 'the weekly reminder when next week is empty',
+    tipsEmails: 'tips and check-ins',
+    weeklyPreview: 'the Sunday email with your week ahead',
+    signInAlerts: 'emails about new sign-ins',
+};
 
 const page = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head>
 <body style="margin:0;background:${COLORS.page};font-family:${FONT};color:${COLORS.ink}">
