@@ -186,7 +186,10 @@ request
 
 - Passwords: bcrypt. A new password (change or reset) signs out every device.
 - Sessions: one row per device in `sessions`. Refresh tokens are SHA-256 hashed and
-  swapped on every refresh; presenting an already-swapped token ends that session.
+  swapped on every refresh; presenting an already-swapped token ends that session —
+  except the one swapped last, accepted **once within 30 s** (`domain/sessionGrace.js`,
+  table `session_rotations`; Okta's default, under the IETF draft's 60 s cap): a refresh
+  whose answer never reached the browser mustn't sign the person out.
   Signing out ends only the device that asked.
 - Browsers never see the refresh token: with `X-Auth-Transport: cookie` it travels
   as an httpOnly cookie scoped to `/api/auth` (`utils/refreshCookie.js`). The header

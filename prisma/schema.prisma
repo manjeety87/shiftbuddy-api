@@ -82,8 +82,22 @@ model Session {
   lastUsedAt       DateTime @default(now())
   createdAt        DateTime @default(now())
 
+  rotation SessionRotation?
+
   @@index([userId])
   @@map("sessions")
+}
+
+// The token a session swapped last, accepted once within 30 s (domain/sessionGrace.js):
+// a refresh whose answer never reached the browser mustn't sign the person out.
+model SessionRotation {
+  sessionId    String   @id
+  previousHash String
+  rotatedAt    DateTime
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("session_rotations")
 }
 
 // "Let this person see my shifts" — for a week, a month, or until revoked.

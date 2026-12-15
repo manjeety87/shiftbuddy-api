@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
 const { generateAccessToken, generateRefreshToken, verifyRefreshToken, expiryOf, hashToken } = require('../utils/token');
+const { graceAllows } = require('../domain/sessionGrace');
 
 // A session = one signed-in device or browser. Signing in starts one, every
 // refresh swaps its refresh token for a new one (rotation), signing out ends it.
@@ -45,8 +46,24 @@ const adoptLegacyToken = async (decoded, refreshToken, context) => {
     return { user, ...(await startSession(user, context)) };
 };
 
-/** Trades a refresh token for a new pair. The old token stops working. */
-const rotateSession = async (refreshToken, context = {}) => {
+/** The swap: a new pair, if the stored token is still `expectedHash` (two refreshes racing can't both win). */
+const swap = async (db, session, expectedHash, now) => {
+    const { stored, ...tokens } = issueTokens(session.user, session.id);
+    const { count } = await db.session.updateMany({ where: { id: session.id, refreshTokenHash: expectedHash }, data: { ...stored, lastUsedAt: now } });
+    if (count === 0) throw new ApiError(401, 'Session invalid — please log in again');
+    // The token just swapped stays usable once, for 30 s (domain/sessionGrace.js). No table yet: no grace.
+    await db.sessionRotation
+        .upsert({ where: { sessionId: session.id }, create: { sessionId: session.id, previousHash: expectedHash, rotatedAt: now }, update: { previousHash: expectedHash, rotatedAt: now } })
+        .catch((err) => err.code === 'P2021' || console.error('Session grace not kept:', err.message));
+    return { user: session.user, ...tokens };
+};
+
+/**
+ * Trades a refresh token for a new pair; the old one stops working. The token swapped
+ * just before is accepted once within 30 s (its answer was lost); any other old token is
+ * reuse — it may have been copied — and ends the session.
+ */
+const rotateSession = async (refreshToken, context = {}, { db = prisma, now = new Date() } = {}) => {
     let decoded;
     try {
         decoded = verifyRefreshToken(refreshToken);
@@ -55,29 +72,21 @@ const rotateSession = async (refreshToken, context = {}) => {
     }
     if (!decoded.sid) return adoptLegacyToken(decoded, refreshToken, context);
 
-    const session = await prisma.session.findUnique({ where: { id: decoded.sid }, include: { user: true } });
+    const session = await db.session.findUnique({ where: { id: decoded.sid }, include: { user: true } });
     if (!session || session.userId !== decoded.userId) {
         throw new ApiError(401, 'Session expired — please log in again');
     }
 
     const presentedHash = hashToken(refreshToken);
-    if (session.refreshTokenHash !== presentedHash) {
-        // A token that was already swapped is being used again — it may have been
-        // copied. End this session; the real owner signs in again, the copy is dead.
-        await prisma.session.deleteMany({ where: { id: session.id } });
-        throw new ApiError(401, 'Session invalid — please log in again');
+    if (session.refreshTokenHash === presentedHash) return swap(db, session, presentedHash, now);
+
+    const rotation = await db.sessionRotation.findUnique({ where: { sessionId: session.id } }).catch(() => null);
+    if (graceAllows({ rotation, presentedHash, now })) {
+        // The browser never got the last pair: a new one replaces it, and this old token is spent
+        return swap(db, session, session.refreshTokenHash, now);
     }
-
-    const { stored, ...tokens } = issueTokens(session.user, session.id);
-    // Only swap if the stored token is still the one presented: two refreshes
-    // racing with the same token can't both win.
-    const { count } = await prisma.session.updateMany({
-        where: { id: session.id, refreshTokenHash: presentedHash },
-        data: { ...stored, lastUsedAt: new Date() },
-    });
-    if (count === 0) throw new ApiError(401, 'Session invalid — please log in again');
-
-    return { user: session.user, ...tokens };
+    await db.session.deleteMany({ where: { id: session.id } });
+    throw new ApiError(401, 'Session invalid — please log in again');
 };
 
 /** Sign out of one place. Tokens from before sessions existed carry no id: clear the old single token instead. */
