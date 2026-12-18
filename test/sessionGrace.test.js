@@ -71,3 +71,58 @@ test('before the migration (no table): rotation works as before, with no grace',
     await rotateSession(first, {}, { db, now });
     await assert.rejects(rotateSession(first, {}, { db, now: new Date(now.getTime() + 5000) }), (err) => err.statusCode === 401);
 });
+
+// Two page loads a moment apart (a reload during startup): their refreshes overlap.
+// Before 2026-12-18 one of them was refused, or the session was ended as if a token was stolen.
+const racingDb = (initialHash) => {
+    const db = fakeDb({ currentHash: initialHash, rotation: null });
+    const realUpdate = db.session.updateMany;
+    let hold = null;
+    db.session.updateMany = async (args) => {
+        // Pause the first swap between "recorded the old token" and "swapped it"
+        if (hold) {
+            const release = hold;
+            hold = null;
+            await release();
+        }
+        return realUpdate(args);
+    };
+    return { db, pauseFirstSwap: (whilePaused) => (hold = whilePaused) };
+};
+
+test('two refreshes with the same token at once: both get a pair, nobody is signed out', async () => {
+    const first = generateRefreshToken(user, sessionId);
+    const { db, pauseFirstSwap } = racingDb(hashToken(first));
+    let twin;
+    // While the first refresh is between its two writes, the second arrives with the same token and swaps first
+    pauseFirstSwap(async () => {
+        twin = await rotateSession(first, {}, { db, now: new Date(now.getTime() + 100) });
+    });
+    const mine = await rotateSession(first, {}, { db, now });
+    assert.ok(twin.refreshToken && mine.refreshToken && twin.refreshToken !== mine.refreshToken);
+    assert.equal(db.state.deleted, false);
+    assert.equal(db.state.currentHash, hashToken(mine.refreshToken));
+});
+
+test('a refresh that sees the new token also sees the grace: the old token works once, even mid-swap', async () => {
+    const first = generateRefreshToken(user, sessionId);
+    const db = fakeDb({ currentHash: hashToken(first), rotation: null });
+    await rotateSession(first, {}, { db, now });
+    // The record of the replaced token was written before the swap, so it's there as soon as the new token is
+    assert.equal(db.state.rotation.previousHash, hashToken(first));
+    const again = await rotateSession(first, {}, { db, now: new Date(now.getTime() + 300) });
+    assert.ok(again.refreshToken);
+    assert.equal(db.state.deleted, false);
+});
+
+test('a real reuse is still caught: an older token after the grace was spent ends the session', async () => {
+    const first = generateRefreshToken(user, sessionId);
+    const { db, pauseFirstSwap } = racingDb(hashToken(first));
+    pauseFirstSwap(async () => {
+        await rotateSession(first, {}, { db, now });
+    });
+    await rotateSession(first, {}, { db, now });
+    // Both uses of `first` are spent (one swap, one grace); a third is reuse
+    await assert.rejects(rotateSession(first, {}, { db, now: new Date(now.getTime() + 1000) }), (err) => err.statusCode === 401);
+    assert.equal(db.state.deleted, true);
+});

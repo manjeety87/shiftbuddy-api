@@ -189,7 +189,10 @@ request
   swapped on every refresh; presenting an already-swapped token ends that session —
   except the one swapped last, accepted **once within 30 s** (`domain/sessionGrace.js`,
   table `session_rotations`; Okta's default, under the IETF draft's 60 s cap): a refresh
-  whose answer never reached the browser mustn't sign the person out.
+  whose answer never reached the browser mustn't sign the person out. The replaced token
+  is recorded *before* the swap, so a refresh that sees the new token always finds the
+  grace; of two refreshes racing with the same token, the loser re-checks the grace and
+  gets its own pair (two page loads a moment apart are twins, not a thief; 2026-12-18).
   Signing out ends only the device that asked.
 - Browsers never see the refresh token: with `X-Auth-Transport: cookie` it travels
   as an httpOnly cookie scoped to `/api/auth` (`utils/refreshCookie.js`). The header

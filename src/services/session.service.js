@@ -51,16 +51,31 @@ const adoptLegacyToken = async (decoded, refreshToken, context) => {
     return { user, ...(await startSession(user, context)) };
 };
 
-/** The swap: a new pair, if the stored token is still `expectedHash` (two refreshes racing can't both win). */
-const swap = async (db, session, expectedHash, now) => {
+/**
+ * The swap: a new pair, if the stored token is still `expectedHash`.
+ *
+ * Which token is being replaced is written first, then the token itself: so any refresh
+ * that sees the new token also sees the one it replaced, and the 30 s grace applies to it
+ * (written the other way round, a refresh landing between the two writes looked like reuse
+ * and ended the session). Two refreshes racing with the same token can't both swap: the
+ * one that loses is its twin (two page loads a moment apart), not a thief, so it re-checks
+ * the grace and gets a pair of its own, once.
+ */
+const swap = async (db, session, expectedHash, now, { retried = false } = {}) => {
     const { stored, ...tokens } = issueTokens(session.user, session.id);
-    const { count } = await db.session.updateMany({ where: { id: session.id, refreshTokenHash: expectedHash }, data: { ...stored, lastUsedAt: now } });
-    if (count === 0) throw new ApiError(401, 'Session invalid — please log in again');
-    // The token just swapped stays usable once, for 30 s (domain/sessionGrace.js). No table yet: no grace.
+    // The token about to be swapped stays usable once, for 30 s (domain/sessionGrace.js). No table yet: no grace.
     await db.sessionRotation
         .upsert({ where: { sessionId: session.id }, create: { sessionId: session.id, previousHash: expectedHash, rotatedAt: now }, update: { previousHash: expectedHash, rotatedAt: now } })
         .catch((err) => err.code === 'P2021' || console.error('Session grace not kept:', err.message));
-    return { user: session.user, ...tokens };
+    const { count } = await db.session.updateMany({ where: { id: session.id, refreshTokenHash: expectedHash }, data: { ...stored, lastUsedAt: now } });
+    if (count === 1) return { user: session.user, ...tokens };
+
+    if (!retried) {
+        const current = await db.session.findUnique({ where: { id: session.id }, include: { user: true } });
+        const rotation = await db.sessionRotation.findUnique({ where: { sessionId: session.id } }).catch(() => null);
+        if (current && graceAllows({ rotation, presentedHash: expectedHash, now })) return swap(db, current, current.refreshTokenHash, now, { retried: true });
+    }
+    throw new ApiError(401, 'Session invalid — please log in again');
 };
 
 /**
