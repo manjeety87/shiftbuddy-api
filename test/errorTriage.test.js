@@ -8,6 +8,7 @@ test('infrastructure noise is decided without a model', () => {
         { name: 'PrismaClientKnownRequestError', message: 'x', code: 'P1001' },
         { name: 'Error', message: 'read ECONNRESET' },
         { name: 'ApiError', message: 'The assistant is busy right now — try again in a moment' },
+        { name: 'ApiError', message: 'Buddy is busy right now — try again in a moment' },
         { name: 'ApiError', message: 'x', status: 429 },
         { name: 'Error', message: 'RESOURCE_EXHAUSTED: quota' },
         { name: 'Error', message: 'x', code: 'daily_quota_exceeded' },

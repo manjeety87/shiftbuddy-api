@@ -8,7 +8,7 @@ const CONFIDENCE = ['low', 'medium', 'high'];
 const NOISE_RULES = [
     ['database unreachable', (e) => e.name === 'PrismaClientInitializationError' || /^P10(01|02|08|17)$/.test(e.code ?? '') || /can'?t reach database|database is unavailable|connection (terminated|refused)|server closed the connection/i.test(e.message)],
     ['network blip', (e) => /\b(ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EPIPE|socket hang up)\b/i.test(`${e.code ?? ''} ${e.message}`)],
-    ['AI service busy', (e) => e.status === 429 || /assistant is busy|RESOURCE_EXHAUSTED|overloaded|high demand|quota/i.test(e.message)],
+    ['AI service busy', (e) => e.status === 429 || /(assistant|buddy) is busy|RESOURCE_EXHAUSTED|overloaded|high demand|quota/i.test(e.message)],
     ['email quota', (e) => /^(daily_quota_exceeded|monthly_quota_exceeded|rate_limit_exceeded)$/.test(e.code ?? '')],
     ['request cancelled', (e) => e.name === 'AbortError' || /operation was aborted|request aborted/i.test(e.message)],
     ['old page after a deploy', (e) => e.source === 'web' && (e.name === 'ChunkLoadError' || /loading (css )?chunk/i.test(e.message))],

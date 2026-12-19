@@ -11,7 +11,7 @@ const overlap = error(409, 'Overlaps another shift — `details.code` is SHIFT_O
 module.exports = {
     '/shifts': {
         post: op({
-            tag, body: v.createShiftSchema,
+            tag, idempotent: true, body: v.createShiftSchema,
             summary: 'Add a shift',
             description: 'End must be after start (overnight shifts end the next day). Refuses overlaps unless `allowOverlap` is true.',
             responses: { ...ok('Created shift', ref('Shift'), 201), ...errors.validation, ...overlap, ...error(404, 'Job not found (or not yours)') },
@@ -25,7 +25,7 @@ module.exports = {
     },
     '/shifts/bulk': {
         post: op({
-            tag, body: v.bulkCreateShiftsSchema,
+            tag, idempotent: true, body: v.bulkCreateShiftsSchema,
             summary: 'Add many shifts at once (scan import, Undo)',
             description: 'Up to 100. A shift that would overlap an existing one — or one earlier in the same batch — is skipped, not an error: it is almost always a duplicate.',
             responses: { ...ok('Created and skipped shifts', ref('BulkResult'), 201), ...errors.validation, ...error(404, 'One of the jobs wasn’t found (or isn’t yours)') },
@@ -33,7 +33,7 @@ module.exports = {
     },
     '/shifts/copy': {
         post: op({
-            tag, body: v.copyShiftsSchema,
+            tag, idempotent: true, body: v.copyShiftsSchema,
             summary: 'Copy shifts onto other days (copy shift / copy week)',
             description:
                 'Give `targetDates` (the selection’s first day lands on each date; a multi-day selection keeps its spacing) ' +

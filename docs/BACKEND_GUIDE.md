@@ -129,6 +129,12 @@ request
   `location`/`latitude`/`longitude`, `matchKeywords`, `hourlyRate`. Leaving a field
   out means "don't change it".
 
+**A save sent twice**
+- Routes that create something take `idempotent` (`middleware/idempotency.js`) after `validate`.
+  The app sends one `Idempotency-Key` for every try of one save; a repeat within a day gets
+  the first answer instead of a second row. Only successes are kept. Add it to every new
+  creating route, with `idempotent: true` in its docs.
+
 **Time**
 - Store and send UTC ISO timestamps.
 - When local days matter (copying, "this week", messages), the client sends its
@@ -147,6 +153,8 @@ request
   - `mapWithLimit` when one request needs several calls (travel checks: 3 at a time).
 - The caches and rate limits live in this process's memory. With more than one
   server, move both to Redis.
+- When the person can stop the work (a scan), pass `clientGone(res)` as `signal`: no further
+  model is asked. Google still charges the call already on its way.
 - Failing providers degrade gracefully: OCR tries the next Gemini model, place
   search falls back to Nominatim, and routes still return driving when transit
   is down.

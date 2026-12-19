@@ -1,4 +1,5 @@
 const { GoogleGenAI } = require('@google/genai');
+const { setTimeout: sleep } = require('timers/promises');
 const ApiError = require('./ApiError');
 const env = require('../config/env');
 
@@ -20,6 +21,12 @@ const MIN_ATTEMPT_MS = 2000;
 // A model that hangs (seen: 24 s, then 504) is as good as busy — and so is our own timeout
 const isBusy = (err) => BUSY_STATUS.has(err.status) || /UNAVAILABLE|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|high demand|overloaded|aborted|timed? ?out/i.test(err.message || '');
 
+// Nobody is there to read this answer; 499 is the usual code for "the client closed the request"
+const stopped = (label) => {
+    console.info(`${label} stopped: the person left`);
+    return new ApiError(499, 'Stopped');
+};
+
 /**
  * One Gemini call, trying each model in order: a busy or retired model moves on to
  * the next one instead of waiting. `label` names the caller in the logs; the
@@ -29,8 +36,10 @@ const isBusy = (err) => BUSY_STATUS.has(err.status) || /UNAVAILABLE|RESOURCE_EXH
  * model early (a voice reply can't wait that long). `deadline` (a Date.now() time)
  * bounds all the models together: five models × the timeout would outlast the app's
  * own wait, and a reply that arrives after the app gave up is a save it never shows.
+ * `signal` (utils/clientGone) stops it when the person left: no other model is asked.
+ * Google still counts the call already on its way (the SDK: "a client-only operation").
  */
-const generateWithFallback = async (request, { label, busyMessage, failMessage, quotaMessage = busyMessage, secondPass = true, timeoutMs, deadline }) => {
+const generateWithFallback = async (request, { label, busyMessage, failMessage, quotaMessage = busyMessage, secondPass = true, timeoutMs, deadline, signal }, client = ai) => {
     const passes = secondPass ? [GEMINI_MODELS, GEMINI_MODELS.slice(0, SECOND_PASS_MODELS)] : [GEMINI_MODELS];
     let sawBusy = false;
     // Every model out of quota is a different message from "busy for a moment": waiting a minute won't help
@@ -39,9 +48,10 @@ const generateWithFallback = async (request, { label, busyMessage, failMessage, 
     for (let pass = 0; pass < passes.length; pass++) {
         if (pass > 0) {
             if (!sawBusy) break; // nothing was merely busy — another pass won't help
-            await new Promise((resolve) => setTimeout(resolve, SECOND_PASS_DELAY_MS));
+            await sleep(SECOND_PASS_DELAY_MS, undefined, { signal }).catch(() => {}); // left meanwhile: caught below
         }
         for (const model of passes[pass]) {
+            if (signal?.aborted) throw stopped(label);
             const left = deadline ? deadline - Date.now() : Infinity;
             if (left < MIN_ATTEMPT_MS) {
                 sawBusy = true;
@@ -51,11 +61,14 @@ const generateWithFallback = async (request, { label, busyMessage, failMessage, 
             try {
                 // Our own signal, not httpOptions.timeout: Gemini refuses a deadline under 10 s
                 const wait = Math.min(timeoutMs ?? Infinity, left);
-                const config = Number.isFinite(wait) ? { ...request.config, abortSignal: AbortSignal.timeout(wait) } : request.config;
-                const response = await ai.models.generateContent({ ...request, config, model });
+                const signals = [signal, Number.isFinite(wait) && AbortSignal.timeout(wait)].filter(Boolean);
+                const config = signals.length ? { ...request.config, abortSignal: AbortSignal.any(signals) } : request.config;
+                const response = await client.models.generateContent({ ...request, config, model });
                 if (model !== GEMINI_MODELS[0] || pass > 0) console.info(`${label} served by ${model}`);
                 return response;
             } catch (err) {
+                // Before isBusy, which reads "aborted" as our own timeout and would try the next model
+                if (signal?.aborted) throw stopped(label);
                 if (isBusy(err)) {
                     sawBusy = true;
                     if (!/quota/i.test(err.message || '')) onlyQuota = false;

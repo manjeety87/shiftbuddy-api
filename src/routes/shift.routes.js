@@ -3,6 +3,7 @@ const shiftController = require('../controllers/shift.controller');
 const { getLeavePlan, getShiftRoutes } = require('../controllers/commute.controller');
 const requireAuth = require('../middleware/auth.middleware');
 const validate = require('../middleware/validate.middleware');
+const { idempotent } = require('../middleware/idempotency');
 const { getShiftWeather } = require('../controllers/weather.controller');
 const { commuteLimiter, weatherLimiter, statementLimiter } = require('../middleware/rateLimiter');
 const { idParams } = require('../validation/common.validation');
@@ -15,9 +16,9 @@ const shiftId = idParams('shiftId');
 
 router.use(requireAuth);
 
-router.post('/', validate(createShiftSchema), createShift);
-router.post('/bulk', validate(bulkCreateShiftsSchema), createShiftsBulk);
-router.post('/copy', validate(copyShiftsSchema), copyShifts);
+router.post('/', validate(createShiftSchema), idempotent, createShift);
+router.post('/bulk', validate(bulkCreateShiftsSchema), idempotent, createShiftsBulk);
+router.post('/copy', validate(copyShiftsSchema), idempotent, copyShifts);
 
 // Literal paths come before /:shiftId so they aren't read as an id
 router.get('/summary', validate({ query: shiftFilterQuerySchema }), getShiftsSummary);

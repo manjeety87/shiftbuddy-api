@@ -54,9 +54,9 @@ If the image contains no readable schedule, or no shifts for "${employeeName}", 
 /**
  * The shifts for `employeeName` in a photo or screenshot of a schedule, as UTC
  * times worked out in the user's `timeZone`, each with a suggested job when the
- * label next to it matches exactly one of theirs. Nothing is saved.
+ * label next to it matches exactly one of theirs. Nothing is saved. `signal`: the person left.
  */
-const extractShiftsFromImage = async (userId, imageBuffer, { employeeName, timeZone }) => {
+const extractShiftsFromImage = async (userId, imageBuffer, { employeeName, timeZone, signal }) => {
     const processedImage = await sharp(imageBuffer)
         .rotate() // auto-orient based on the photo's EXIF data — fixes sideways phone photos
         .resize({ width: 1600, withoutEnlargement: true })
@@ -84,6 +84,7 @@ const extractShiftsFromImage = async (userId, imageBuffer, { employeeName, timeZ
     const [response, jobs] = await Promise.all([
         generateWithFallback(request, {
             label: 'OCR',
+            signal,
             busyMessage: 'The schedule reader is busy right now — please try again in a minute',
             failMessage: 'Could not process the image right now — please try again',
         }),

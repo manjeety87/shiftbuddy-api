@@ -1,6 +1,7 @@
 const express = require('express');
 const requireAuth = require('../middleware/auth.middleware');
 const validate = require('../middleware/validate.middleware');
+const { idempotent } = require('../middleware/idempotency');
 const { assistantLimiter } = require('../middleware/rateLimiter');
 const { audioUpload } = require('../config/multer');
 const { assistantMessageSchema, assistantVoiceSchema, confirmProposalSchema, keptConversationSchema, noteParamsSchema } = require('../validation/assistant.validation');
@@ -15,7 +16,7 @@ router.post('/messages', assistantLimiter, validate(assistantMessageSchema), sen
 router.post('/voice', assistantLimiter, audioUpload.single('audio'), validate(assistantVoiceSchema), sendVoice);
 // Words only: the web app shows them, then sends them to /messages — two short requests, not one long one
 router.post('/transcribe', assistantLimiter, audioUpload.single('audio'), transcribeVoice);
-router.post('/confirm', validate(confirmProposalSchema), confirmProposal);
+router.post('/confirm', validate(confirmProposalSchema), idempotent, confirmProposal);
 
 // "Remember assistant chats": the kept conversation and the assistant's notes
 router.get('/memory', getMemory);

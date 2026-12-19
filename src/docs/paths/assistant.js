@@ -162,7 +162,7 @@ module.exports = {
     },
     '/assistant/confirm': {
         post: op({
-            tag, body: v.confirmProposalSchema,
+            tag, idempotent: true, body: v.confirmProposalSchema,
             summary: 'Save the waiting card (its Save button)',
             description:
                 'Saves a proposal from /assistant/messages without asking the model. It goes through the same rules as the app’s forms: a shift ' +

@@ -32,6 +32,8 @@ const User = {
             description: 'Which parts of the app are on, every key filled in (unchosen ones are their defaults). New accounts start with leaveBy, weather, sharedOnHome and calendarSummary on; timesheet, pay and autoHours off.',
             properties: Object.fromEntries(['leaveBy', 'weather', 'timesheet', 'pay', 'sharedOnHome', 'calendarSummary', 'autoHours', 'rememberChats', 'shareChangeEmails', 'weekReminder'].map((key) => [key, { type: 'boolean' }])),
         },
+        buddyLook: nullable({ type: 'string', example: 'cat', description: 'Which Buddy (the mascot) to draw; null = never chosen. An id the app doesn’t know: use its default' }),
+        buddyLoading: nullable({ type: 'string', example: 'sweep', description: 'How Buddy shows loading; null = never chosen' }),
         homeLocation: nullable({ $ref: '#/components/schemas/Place' }),
     },
 };

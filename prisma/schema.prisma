@@ -44,6 +44,10 @@ model User {
   // signing in within the grace period (domain/account.js) offers to restore it,
   // after that account.service erases it for good.
   deletionRequestedAt DateTime?
+  // Buddy's look and loading style (web Settings › Customize); null = never chosen.
+  // Ids the apps draw; one an app doesn't know falls back to its default
+  buddyLook           String?
+  buddyLoading        String?
   // The welcome email went out (once, when the email was first verified)
   welcomedAt          DateTime?
   // IANA zone the apps last reported (the weekly reminder goes out in it)
@@ -64,6 +68,7 @@ model User {
 
   assistantConversation AssistantConversation?
   assistantNotes        AssistantNote[]
+  idempotencyKeys       IdempotencyKey[]
 
   @@index([deletionRequestedAt])
   @@map("users")
@@ -277,6 +282,23 @@ model AssistantNote {
 
   @@index([userId, createdAt])
   @@map("assistant_notes")
+}
+
+// One save, by the key the app sent with it (middleware/idempotency.js): a repeat gets the
+// first one's answer instead of saving twice. No statusCode yet = still saving. Kept a day.
+model IdempotencyKey {
+  userId      String
+  key         String
+  fingerprint String // what was asked (hash of method, path and body)
+  statusCode  Int?
+  body        Json?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
 }
 
 // One kind of error (same fingerprint), with its count and the triage agent's verdict.

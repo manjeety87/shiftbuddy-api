@@ -20,6 +20,9 @@ const updateProfileSchema = z.object({
         .optional(),
     // The device's IANA zone, sent by the apps when it changes (the weekly reminder goes out in it)
     timeZone: timeZone().optional(),
+    // Buddy's look and loading style. Any id in shape: the apps own the list, so a new look needs no API deploy
+    buddyLook: z.string().regex(/^[a-z]{1,20}$/, 'Unknown Buddy look').optional(),
+    buddyLoading: z.string().regex(/^[a-z]{1,20}$/, 'Unknown loading style').optional(),
     // Only the switches that change; the rest keep what was chosen
     features: z
         .object(Object.fromEntries(FEATURE_KEYS.map((key) => [key, z.boolean().optional()])))

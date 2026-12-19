@@ -7,7 +7,7 @@ const jobId = pathParam('jobId', 'The job’s id');
 module.exports = {
     '/jobs': {
         post: op({
-            tag, body: v.createJobSchema,
+            tag, idempotent: true, body: v.createJobSchema,
             summary: 'Add a job (a workplace + your role there)',
             description:
                 '`companyName` is the workplace and becomes the job’s name everywhere; `title` is the role. ' +

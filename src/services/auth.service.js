@@ -36,6 +36,8 @@ const toPublicUser = (user) => ({
     arrivalBufferMinutes: user.arrivalBufferMinutes,
     timeZone: user.timeZone ?? null,
     features: resolveFeatures(user.features),
+    buddyLook: user.buddyLook ?? null,
+    buddyLoading: user.buddyLoading ?? null,
     homeLocation:
         user.homeLatitude != null && user.homeLongitude != null
             ? { address: user.homeAddress, latitude: user.homeLatitude, longitude: user.homeLongitude }

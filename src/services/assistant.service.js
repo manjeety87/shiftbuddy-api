@@ -24,14 +24,14 @@ const shiftFields = { id: true, startTime: true, endTime: true, missedReason: tr
 
 const GEMINI_MESSAGES = {
     label: 'Assistant',
-    busyMessage: 'The assistant is busy right now — try again in a moment',
-    failMessage: 'The assistant couldn’t answer that — try again',
+    busyMessage: 'Buddy is busy right now — try again in a moment',
+    failMessage: 'Buddy couldn’t answer that — try again',
     // A spoken reply can't wait for a second pass, or on a model that hangs: the next one
     // answers in a second or two. The person can always just ask again.
     secondPass: false,
     // Long enough for a model with a full schedule in the prompt; seen timing out at 9 s (2026-11-04)
     timeoutMs: 12000,
-    quotaMessage: 'The assistant has used up its free requests for now — try again later, or use the app’s own buttons',
+    quotaMessage: 'Buddy has used up its free requests for now — try again later, or use the app’s own buttons',
 };
 
 const roleOf = (job) => (job.companyName?.trim() ? job.title : null);

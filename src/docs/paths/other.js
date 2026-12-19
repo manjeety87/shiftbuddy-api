@@ -109,7 +109,7 @@ module.exports = {
             summary: 'Read shifts from a photo or screenshot of a schedule',
             description:
                 'Paper schedules and other apps’ screenshots. The image is auto-rotated, resized and sent to Google Gemini; ' +
-                'if a model is busy the next free model is tried. Nothing is saved — the app shows the result for review, ' +
+                'if a model is busy the next free model is tried. Closing the connection stops it: no further model is asked. Nothing is saved — the app shows the result for review, ' +
                 'then saves through /shifts/bulk. `employeeName` (defaults to the user’s name) picks the right row on team schedules.',
             multipart: {
                 type: 'object',

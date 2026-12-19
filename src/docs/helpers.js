@@ -63,19 +63,29 @@ const errors = {
     upstream: error(503, 'An outside service (routing, maps, AI) is unavailable — try again shortly'),
 };
 
+const idempotencyKey = {
+    name: 'Idempotency-Key',
+    in: 'header',
+    required: false,
+    description:
+        'A random id (a UUID) for one save, the same on every try of it. A repeat within a day gets the first answer (with `Idempotent-Replayed: true`) ' +
+        'instead of saving twice; one that arrives while the first is still saving waits for it, then 409 SAVE_IN_PROGRESS. Refusals aren’t kept.',
+    schema: { type: 'string', minLength: 16, maxLength: 64 },
+};
+
 /**
  * One operation. `summary` = what it does (shown in the list); `description` = why it
  * exists and how it behaves (edge cases, limits, side effects).
  */
-const op = ({ tag, summary, description, auth = true, params = [], query, body, multipart, responses }) => ({
+const op = ({ tag, summary, description, auth = true, params = [], query, body, multipart, idempotent = false, responses }) => ({
     tags: [tag],
     summary,
     description,
     ...(auth ? {} : { security: [] }),
-    parameters: [...params, ...(query ? queryFromZod(query) : [])],
+    parameters: [...params, ...(idempotent ? [idempotencyKey] : []), ...(query ? queryFromZod(query) : [])],
     ...(body && { requestBody: { required: true, content: { 'application/json': { schema: fromZod(body) } } } }),
     ...(multipart && { requestBody: { required: true, content: { 'multipart/form-data': { schema: multipart } } } }),
-    responses: { ...responses, ...(auth ? errors.auth : {}) },
+    responses: { ...responses, ...(idempotent ? error(422, 'The key was already used for a save with other contents (`details.code` ALREADY_SAVED)') : {}), ...(auth ? errors.auth : {}) },
 });
 
 module.exports = { fromZod, queryFromZod, pathParam, ref, envelope, ok, error, errors, op };

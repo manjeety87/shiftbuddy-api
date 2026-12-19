@@ -56,7 +56,7 @@ const statementLimiter = createLimiter({ windowMs: 60 * MINUTE_MS, max: 60, mess
 
 // Each assistant turn is up to a few Gemini calls. A real conversation is a few
 // turns a minute; this stops a stuck microphone or a script from spending the quota.
-const assistantLimiter = createLimiter({ windowMs: MINUTE_MS, max: 20, message: 'That’s a lot of requests — give the assistant a moment.' });
+const assistantLimiter = createLimiter({ windowMs: MINUTE_MS, max: 20, message: 'That’s a lot of requests — give Buddy a moment.' });
 
 module.exports = {
     adminLimiter,

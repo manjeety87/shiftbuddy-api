@@ -22,7 +22,7 @@ const CHUNK = 500; // rows per insert
 const TRANSACTION_MS = 120 * 1000; // a few years of shifts in one go
 
 // Settings that describe the person, not how they sign in
-const PROFILE_FIELDS = ['name', 'avatarUrl', 'plan', 'taxDeductionPercent', 'homeAddress', 'homeLatitude', 'homeLongitude', 'commuteMode', 'arrivalBufferMinutes', 'features'];
+const PROFILE_FIELDS = ['name', 'avatarUrl', 'plan', 'taxDeductionPercent', 'homeAddress', 'homeLatitude', 'homeLongitude', 'commuteMode', 'arrivalBufferMinutes', 'features', 'buddyLook', 'buddyLoading'];
 
 const pick = (object, fields) => Object.fromEntries(fields.map((field) => [field, object[field]]));
 

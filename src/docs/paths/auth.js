@@ -115,6 +115,7 @@ module.exports = {
                 'Send only what changes. `commuteMode` drives travel conflicts and leave-by times; ' +
                 '`arrivalBufferMinutes` (whole minutes, 0–120) is how early routes plan to get you to a shift. ' +
                 '`timeZone` (an IANA zone such as America/Toronto) is the device\'s zone; the apps send it when it changes. ' +
+                '`buddyLook` and `buddyLoading` are how the mascot looks and shows loading, so every device matches. ' +
                 '`features` switches parts of the app on or off — only the keys sent change. Turning `autoHours` on (with the ' +
                 'timesheet on) adds the hours of shifts already waiting at once.',
             responses: { ...ok('Updated user', ref('User')), ...errors.validation },

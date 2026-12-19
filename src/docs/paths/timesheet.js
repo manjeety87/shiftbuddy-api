@@ -8,7 +8,7 @@ const alreadyIn = error(409, '`details.code` ALREADY_CLOCKED_IN — `details.ent
 module.exports = {
     '/timesheet': {
         post: op({
-            tag, body: v.createEntrySchema,
+            tag, idempotent: true, body: v.createEntrySchema,
             summary: 'Add an entry by hand',
             description:
                 'For hours the clock didn’t record. With `shiftId` they belong to that scheduled shift (one entry per shift — a second answers 409 ' +
