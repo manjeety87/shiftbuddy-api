@@ -27,8 +27,8 @@ module.exports = {
         post: op({
             tag, idempotent: true, body: v.bulkCreateShiftsSchema,
             summary: 'Add many shifts at once (scan import, Undo)',
-            description: 'Up to 100. A shift that would overlap an existing one — or one earlier in the same batch — is skipped, not an error: it is almost always a duplicate.',
-            responses: { ...ok('Created and skipped shifts', ref('BulkResult'), 201), ...errors.validation, ...error(404, 'One of the jobs wasn’t found (or isn’t yours)') },
+            description: 'Up to 100. A shift that would overlap an existing one — or one earlier in the same batch — is skipped, not an error: it is almost always a duplicate. `clashes` changes that for a shift at the same time as *another job’s*: `ask` saves nothing and answers 409 SHIFT_OVERLAP with `details.clashes` ([{ shift, conflicts }], each with its job), `keep` adds it, `skip` (default) leaves it out. The same job at the same time is skipped in every mode.',
+            responses: { ...ok('Created and skipped shifts', ref('BulkResult'), 201), ...errors.validation, ...error(409, 'With `clashes: ask`: some shifts clash with another job — `details.code` is SHIFT_OVERLAP; nothing was saved'), ...error(404, 'One of the jobs wasn’t found (or isn’t yours)') },
         }),
     },
     '/shifts/copy': {

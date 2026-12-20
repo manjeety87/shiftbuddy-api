@@ -53,6 +53,30 @@ const splitByOverlap = (candidates, existing) => {
 };
 
 /**
+ * A bulk add sorted into what is new, what is there already and what clashes with
+ * *another* job. Same job, overlapping time: the same shift arriving twice (a second
+ * scan of one schedule), never worth asking about. Another job: the person would be in
+ * two places at once, which is theirs to decide. Earlier shifts in the batch count too.
+ */
+const sortForAdding = (candidates, existing) => {
+    const taken = [...existing];
+    const fresh = [];
+    const duplicates = [];
+    const clashes = [];
+    for (const shift of candidates) {
+        const conflicts = taken.filter((other) => overlaps(shift, other));
+        if (conflicts.some((other) => other.jobId === shift.jobId)) {
+            duplicates.push(shift);
+            continue;
+        }
+        if (conflicts.length > 0) clashes.push({ shift, conflicts });
+        fresh.push(shift);
+        taken.push(shift);
+    }
+    return { fresh, duplicates, clashes };
+};
+
+/**
  * Copies of `originals`, placed either on chosen days (`targetDates`,
  * "YYYY-MM-DD") or moved by `offsetDays`. Worked out in `timeZone`:
  *  - times of day stay the same, even across a DST change (9:00 stays 9:00),
@@ -149,4 +173,4 @@ const summarizeShifts = (shifts, { taxPercent, now = Date.now() }) => {
     };
 };
 
-module.exports = { overlaps, findOverlapPairs, splitByOverlap, planShiftCopies, summarizeShifts, isMissed, countMissed };
+module.exports = { overlaps, findOverlapPairs, splitByOverlap, sortForAdding, planShiftCopies, summarizeShifts, isMissed, countMissed };

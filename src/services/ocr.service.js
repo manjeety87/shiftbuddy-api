@@ -2,8 +2,17 @@ const sharp = require('sharp');
 const { DateTime } = require('luxon');
 const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
-const { generateWithFallback } = require('../utils/gemini');
+const { firstAnswer } = require('../utils/gemini');
 const { normalizeScannedShifts, suggestJobId } = require('../domain/scannedShifts');
+
+// The app waits 75 s in all, which leaves 30 s for a slow upload. Five models, 8 s apart:
+// the last one, the quick light one, is asked at 32 s at the latest and answers in about 2 s.
+const SCAN_LIMITS = { hedgeMs: 8000, deadlineMs: 45000 };
+
+// The light model is the safety net. On a clear schedule it was right every time; on a blurry
+// sideways photo it left shifts out and was sure of itself (3 of 3, measured 2026-12-19).
+// So its own `needsReview` isn't trusted: every row is marked, and the app is told.
+const isLightModel = (model) => /lite/.test(model);
 
 const shiftExtractionSchema = {
     type: 'object',
@@ -55,8 +64,9 @@ If the image contains no readable schedule, or no shifts for "${employeeName}", 
  * The shifts for `employeeName` in a photo or screenshot of a schedule, as UTC
  * times worked out in the user's `timeZone`, each with a suggested job when the
  * label next to it matches exactly one of theirs. Nothing is saved. `signal`: the person left.
+ * `quickRead`: the light model read it, so a shift may be missing and all of it needs checking.
  */
-const extractShiftsFromImage = async (userId, imageBuffer, { employeeName, timeZone, signal }) => {
+const extractShiftsFromImage = async (userId, imageBuffer, { employeeName, timeZone, signal, limits = SCAN_LIMITS }) => {
     const processedImage = await sharp(imageBuffer)
         .rotate() // auto-orient based on the photo's EXIF data — fixes sideways phone photos
         .resize({ width: 1600, withoutEnlargement: true })
@@ -81,8 +91,9 @@ const extractShiftsFromImage = async (userId, imageBuffer, { employeeName, timeZ
         },
     };
 
-    const [response, jobs] = await Promise.all([
-        generateWithFallback(request, {
+    const [{ response, model }, jobs] = await Promise.all([
+        firstAnswer(request, {
+            ...limits,
             label: 'OCR',
             signal,
             busyMessage: 'The schedule reader is busy right now — please try again in a minute',
@@ -98,7 +109,13 @@ const extractShiftsFromImage = async (userId, imageBuffer, { employeeName, timeZ
         throw new ApiError(502, 'Received an unreadable response while processing the image');
     }
 
-    return normalizeScannedShifts(parsed.shifts, timeZone).map((shift) => ({ ...shift, suggestedJobId: suggestJobId(shift, jobs) }));
+    const quickRead = isLightModel(model);
+    const shifts = normalizeScannedShifts(parsed.shifts, timeZone).map((shift) => ({
+        ...shift,
+        needsReview: shift.needsReview || quickRead,
+        suggestedJobId: suggestJobId(shift, jobs),
+    }));
+    return { shifts, quickRead };
 };
 
-module.exports = { extractShiftsFromImage };
+module.exports = { extractShiftsFromImage, SCAN_LIMITS };

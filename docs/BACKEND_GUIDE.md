@@ -155,7 +155,9 @@ request
   server, move both to Redis.
 - When the person can stop the work (a scan), pass `clientGone(res)` as `signal`: no further
   model is asked. Google still charges the call already on its way.
-- Failing providers degrade gracefully: OCR tries the next Gemini model, place
+- Failing providers degrade gracefully: OCR lets the next Gemini
+  model join after 8 s and takes the first answer (`firstAnswer`; the light model's
+  answer comes with `quickRead`, since it can miss shifts), place
   search falls back to Nominatim, and routes still return driving when transit
   is down.
 - Transitous is volunteer-run and only for non-commercial use. Switch providers

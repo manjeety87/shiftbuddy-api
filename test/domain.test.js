@@ -5,7 +5,7 @@ process.env.TZ = 'America/Toronto';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { DateTime } = require('luxon');
-const { findOverlapPairs, splitByOverlap, planShiftCopies, summarizeShifts } = require('../src/domain/shifts');
+const { findOverlapPairs, sortForAdding, splitByOverlap, planShiftCopies, summarizeShifts } = require('../src/domain/shifts');
 const { createShiftSchema, updateShiftSchema, markMissedSchema } = require('../src/validation/shift.validation');
 const { createJobSchema, updateJobSchema } = require('../src/validation/job.validation');
 const { distanceKm, findTravelPairs, isSamePlace, previousShiftFor, walkingMinutes } = require('../src/domain/travel');
@@ -220,6 +220,21 @@ test('bulk add: clashes with existing shifts or earlier ones in the batch are sk
     assert.deepEqual(accepted.map((s) => s.id), ['a', 'd']);
     assert.deepEqual(skipped.map((s) => s.id), ['b', 'c']);
     assert.equal(existing.length, 1); // the caller's list isn't touched
+});
+
+test('bulk add, asking: another job at the same time is a clash, the same job again is a duplicate', () => {
+    const at = (id, jobId, from, to) => ({ id, jobId, startTime: new Date(`2026-10-05T${from}Z`), endTime: new Date(`2026-10-05T${to}Z`) });
+    const existing = [at('x', 'books', '09:00', '13:00')];
+    const again = at('a', 'books', '09:00', '13:00');
+    const otherJob = at('b', 'cafe', '12:00', '15:00');
+    const backToBack = at('c', 'books', '15:00', '17:00');
+    const clashesBatch = at('d', 'bar', '16:00', '20:00');
+
+    const { fresh, duplicates, clashes } = sortForAdding([again, otherJob, backToBack, clashesBatch], existing);
+    assert.deepEqual(duplicates.map((s) => s.id), ['a']);
+    assert.deepEqual(fresh.map((s) => s.id), ['b', 'c', 'd']);
+    assert.deepEqual(clashes.map(({ shift, conflicts }) => [shift.id, conflicts.map((s) => s.id)]), [['b', ['x']], ['d', ['c']]]);
+    assert.equal(existing.length, 1);
 });
 
 test('shift input: times must be in order and at most 24 hours; empty notes mean none', () => {

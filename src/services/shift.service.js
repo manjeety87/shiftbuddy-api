@@ -3,7 +3,7 @@ const { marksChange } = require('./scheduleChanges');
 const ApiError = require('../utils/ApiError');
 const { withUserLock } = require('../utils/withUserLock');
 const { MAX_SHIFT_HOURS, MAX_SHIFTS_PER_LIST, NOT_MISSED } = require('../constants/shifts');
-const { planShiftCopies, splitByOverlap, summarizeShifts } = require('../domain/shifts');
+const { planShiftCopies, sortForAdding, splitByOverlap, summarizeShifts } = require('../domain/shifts');
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -62,12 +62,26 @@ const createShift = (userId, { allowOverlap, ...data }) =>
         return tx.shift.create({ data: { ...data, userId }, include: { job: true } });
     });
 
+/** 409 with each new shift and what it clashes with, both with their job so the app can name them. */
+const clashError = async (db, clashes) => {
+    const all = clashes.flatMap(({ shift, conflicts }) => [shift, ...conflicts]);
+    const jobs = await db.job.findMany({ where: { id: { in: [...new Set(all.map((shift) => shift.jobId))] } } });
+    const named = ({ jobId, startTime, endTime }) => ({ jobId, startTime, endTime, job: jobs.find((job) => job.id === jobId) });
+    return new ApiError(409, clashes.length === 1 ? 'One shift clashes with another job' : `${clashes.length} shifts clash with another job`, {
+        code: 'SHIFT_OVERLAP',
+        clashes: clashes.map(({ shift, conflicts }) => ({ shift: named(shift), conflicts: conflicts.map(named) })),
+    });
+};
+
 /**
  * Copy shift / copy week / scan import. Shifts that would overlap an existing
  * one — or one earlier in the same batch — are skipped, not errors (see
  * splitByOverlap). Returns `{ created, skipped }`; it's all saved or none of it.
+ * `clashes` is for a screen that can ask about two jobs at the same time (sortForAdding):
+ * 'ask' saves nothing and answers 409 with them, 'keep' adds them. Either way a shift
+ * already there for the same job is skipped. Default 'skip': copies, Undo, older apps.
  */
-const createShiftsBulk = (userId, shifts) =>
+const createShiftsBulk = (userId, shifts, clashes = 'skip') =>
     withScheduleLock(userId, async (tx) => {
         await assertActiveJobs(tx, userId, shifts.map((shift) => shift.jobId));
 
@@ -76,10 +90,13 @@ const createShiftsBulk = (userId, shifts) =>
         const spanEnd = new Date(Math.max(...shifts.map((shift) => shift.endTime.getTime())));
         const existing = await tx.shift.findMany({
             where: { userId, ...NOT_MISSED, startTime: { lt: spanEnd }, endTime: { gt: spanStart } },
-            select: { startTime: true, endTime: true },
+            select: { jobId: true, startTime: true, endTime: true },
+            orderBy: { startTime: 'asc' },
         });
 
-        const { accepted, skipped } = splitByOverlap(shifts, existing);
+        const sorted = clashes === 'skip' ? null : sortForAdding(shifts, existing);
+        if (clashes === 'ask' && sorted.clashes.length > 0) throw await clashError(tx, sorted.clashes);
+        const { accepted, skipped } = sorted ? { accepted: sorted.fresh, skipped: sorted.duplicates } : splitByOverlap(shifts, existing);
         if (accepted.length === 0) return { created: [], skipped };
 
         const rows = await tx.shift.createManyAndReturn({

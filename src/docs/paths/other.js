@@ -109,7 +109,7 @@ module.exports = {
             summary: 'Read shifts from a photo or screenshot of a schedule',
             description:
                 'Paper schedules and other apps’ screenshots. The image is auto-rotated, resized and sent to Google Gemini; ' +
-                'if a model is busy the next free model is tried. Closing the connection stops it: no further model is asked. Nothing is saved — the app shows the result for review, ' +
+                'a model that refuses or takes over 8 s is joined by the next one and the first answer wins (at most 45 s). Closing the connection stops them all. Nothing is saved — the app shows the result for review, ' +
                 'then saves through /shifts/bulk. `employeeName` (defaults to the user’s name) picks the right row on team schedules.',
             multipart: {
                 type: 'object',
@@ -121,7 +121,7 @@ module.exports = {
                 },
             },
             responses: {
-                ...ok('Shifts found', { type: 'object', properties: { shifts: { type: 'array', items: ref('ExtractedShift') } } }),
+                ...ok('Shifts found', { type: 'object', properties: { shifts: { type: 'array', items: ref('ExtractedShift') }, quickRead: { type: 'boolean', description: 'The stronger readers were busy and the light one read it: a shift may be missing, and every row has `needsReview`' } } }),
                 ...error(400, 'No image, or not a JPEG/PNG/WEBP'),
                 ...error(403, 'Scan limit reached for this plan'),
                 ...error(502, 'The image couldn’t be read'),

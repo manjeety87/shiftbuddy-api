@@ -42,6 +42,8 @@ const bulkCreateShiftsSchema = z.object({
         .array(withValidTimes(z.object(shiftFields)))
         .min(1, 'Add at least one shift')
         .max(MAX_BULK_SHIFTS, `You can add up to ${MAX_BULK_SHIFTS} shifts at once`),
+    // A shift at the same time as another job's: leave it out, refuse with the list, or add it
+    clashes: z.enum(['skip', 'ask', 'keep']).default('skip'),
 });
 
 const updateShiftSchema = withValidTimes(

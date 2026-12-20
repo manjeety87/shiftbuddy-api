@@ -87,4 +87,78 @@ const generateWithFallback = async (request, { label, busyMessage, failMessage, 
     throw new ApiError(503, sawBusy && onlyQuota ? quotaMessage : busyMessage);
 };
 
-module.exports = { generateWithFallback };
+/**
+ * For work someone watches a spinner for and any model can do (reading a schedule): the
+ * next model is asked when one refuses, or hasn't answered after `hedgeMs` — while the
+ * slow one keeps going, because it may still be first. The first answer wins and stops
+ * the rest. Measured 2026-12-19: the same photo took one model 6 s, then 34 s, then over
+ * 60 s; cutting each off early would throw good answers away, waiting on one took 121 s.
+ * When all have refused, the best two are asked once more after `pauseMs`. It all ends
+ * at `deadlineMs`. Resolves to `{ response, model }`.
+ */
+const firstAnswer = (request, { label, busyMessage, failMessage, hedgeMs, deadlineMs, pauseMs = SECOND_PASS_DELAY_MS, signal }, client = ai) =>
+    new Promise((resolve, reject) => {
+        const queue = [...GEMINI_MODELS, ...GEMINI_MODELS.slice(0, SECOND_PASS_MODELS)];
+        const others = new AbortController(); // stops every call still running once it's over
+        const startedAt = Date.now();
+        let asked = 0;
+        let running = 0;
+        let sawBusy = false;
+        let done = false;
+        let nextTimer;
+
+        const finish = (settle, value) => {
+            if (done) return;
+            done = true;
+            clearTimeout(nextTimer);
+            clearTimeout(limit);
+            signal?.removeEventListener('abort', leave);
+            settle(value);
+            others.abort();
+        };
+        const leave = () => finish(reject, stopped(label));
+        const giveUp = () => finish(reject, new ApiError(503, busyMessage));
+        const limit = setTimeout(() => {
+            console.warn(`${label}: no model answered within ${deadlineMs} ms`);
+            giveUp();
+        }, deadlineMs);
+
+        // The second round waits until every model has refused, then a moment more
+        const moveOn = () => {
+            if (done) return;
+            clearTimeout(nextTimer);
+            if (asked < queue.length && asked !== GEMINI_MODELS.length) return ask();
+            if (running > 0) return;
+            if (asked === queue.length || !sawBusy) return giveUp();
+            nextTimer = setTimeout(ask, pauseMs);
+        };
+        const ask = async () => {
+            const model = queue[asked++];
+            running++;
+            if (asked < queue.length && asked !== GEMINI_MODELS.length) nextTimer = setTimeout(moveOn, hedgeMs);
+            try {
+                const response = await client.models.generateContent({ ...request, model, config: { ...request.config, abortSignal: others.signal } });
+                if (!done) console.info(`${label} served by ${model} after ${Date.now() - startedAt} ms (${asked} asked)`);
+                finish(resolve, { response, model });
+            } catch (err) {
+                running--;
+                if (done) return;
+                if (isBusy(err)) {
+                    sawBusy = true;
+                    console.warn(`${label} model ${model} busy (${err.status ?? 'n/a'}), trying the next one`);
+                } else if (GONE_STATUS.has(err.status)) {
+                    console.warn(`${label} model ${model} not available for this key, skipping`);
+                } else {
+                    console.error(`${label} model ${model} failed:`, err.message);
+                    return finish(reject, new ApiError(502, failMessage));
+                }
+                moveOn();
+            }
+        };
+
+        if (signal?.aborted) return leave();
+        signal?.addEventListener('abort', leave);
+        ask();
+    });
+
+module.exports = { generateWithFallback, firstAnswer, ai };

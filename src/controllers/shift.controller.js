@@ -12,7 +12,7 @@ const createShift = asyncHandler(async (req, res) => {
 });
 
 const createShiftsBulk = asyncHandler(async (req, res) => {
-    const result = await shiftService.createShiftsBulk(req.user.id, req.body.shifts);
+    const result = await shiftService.createShiftsBulk(req.user.id, req.body.shifts, req.body.clashes);
     res.status(201).json(new ApiResponse(201, result, `${result.created.length} shift(s) created`));
 });
 
