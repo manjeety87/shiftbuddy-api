@@ -372,6 +372,16 @@ const SharedShift = {
     },
 };
 
+const ScanUsage = {
+    type: 'object',
+    nullable: true,
+    properties: {
+        limit: { type: 'integer', example: 20 },
+        left: { type: 'integer', example: 15 },
+        resetsAt: { type: 'string', format: 'date-time', description: 'The person’s next midnight' },
+    },
+};
+
 const ExtractedShift = {
     type: 'object',
     properties: {
@@ -415,5 +425,6 @@ module.exports = {
     IncomingShare,
     SharedShift,
     ExtractedShift,
+    ScanUsage,
     Error,
 };

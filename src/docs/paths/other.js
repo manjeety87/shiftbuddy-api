@@ -2,6 +2,7 @@ const share = require('../../validation/share.validation');
 const geocode = require('../../validation/geocode.validation');
 const transit = require('../../validation/transit.validation');
 const { errorReportSchema, errorListQuerySchema, errorStatusSchema } = require('../../validation/errors.validation');
+const { scanUsageQuerySchema } = require('../../validation/ocr.validation');
 const { grantSchema } = require('../../validation/admin.validation');
 const { op, ok, ref, errors, error, pathParam } = require('../helpers');
 
@@ -121,12 +122,21 @@ module.exports = {
                 },
             },
             responses: {
-                ...ok('Shifts found', { type: 'object', properties: { shifts: { type: 'array', items: ref('ExtractedShift') }, quickRead: { type: 'boolean', description: 'The stronger readers were busy and the light one read it: a shift may be missing, and every row has `needsReview`' } } }),
+                ...ok('Shifts found', { type: 'object', properties: { shifts: { type: 'array', items: ref('ExtractedShift') }, usage: ref('ScanUsage'), quickRead: { type: 'boolean', description: 'The stronger readers were busy and the light one read it: a shift may be missing, and every row has `needsReview`' } } }),
                 ...error(400, 'No image, or not a JPEG/PNG/WEBP'),
-                ...error(403, 'Scan limit reached for this plan'),
+                ...error(429, 'Today’s scans are used up — `details.code` is SCAN_LIMIT, with `left` and `resetsAt`; or more than 30 in an hour'),
                 ...error(502, 'The image couldn’t be read'),
                 ...error(503, 'Every schedule reader is busy — try again in a minute'),
             },
+        }),
+    },
+
+    '/ocr/usage': {
+        get: op({
+            tag: 'Scanning', query: scanUsageQuerySchema,
+            summary: 'Scans left today',
+            description: 'Each person gets 20 a day, from midnight to midnight in `timeZone`. A scan counts when the photo was read, also when no shifts were found, or when the person stopped it; one that failed (502, 503) doesn’t. `data` is null when scans aren’t being counted.',
+            responses: { ...ok('Scans left today (or null)', ref('ScanUsage')), ...errors.validation },
         }),
     },
 

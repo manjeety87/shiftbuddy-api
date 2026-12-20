@@ -10,4 +10,7 @@ const extractShiftsSchema = z.object({
     timeZone: timeZone().default('America/Toronto'),
 });
 
-module.exports = { extractShiftsSchema };
+// GET /ocr/usage — “today” is the device’s day
+const scanUsageQuerySchema = z.object({ timeZone: timeZone().default('America/Toronto') });
+
+module.exports = { extractShiftsSchema, scanUsageQuerySchema };

@@ -220,7 +220,8 @@ request
   - routing: 20–30 / min
   - place search: 90 / min
   - share invites: 30 / hour
-  - schedule scans (paid Gemini calls): 30 / hour
+  - schedule scans (paid Gemini calls): 30 / hour, and 20 a day per person, counted in the
+    database (`services/scanUsage.service.js`); a scan that fails on our side is given back
 - Tokens are signed and verified as HS256 only.
 - `forgot-password` answers the same whether or not the email exists.
 - Uploads: memory only, JPEG/PNG/WEBP, 10 MB max. Images are never stored.

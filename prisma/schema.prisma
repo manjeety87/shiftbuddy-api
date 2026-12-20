@@ -69,6 +69,7 @@ model User {
   assistantConversation AssistantConversation?
   assistantNotes        AssistantNote[]
   idempotencyKeys       IdempotencyKey[]
+  scanUsage             ScanUsage[]
 
   @@index([deletionRequestedAt])
   @@map("users")
@@ -299,6 +300,19 @@ model IdempotencyKey {
   @@id([userId, key])
   @@index([createdAt])
   @@map("idempotency_keys")
+}
+
+// Schedules a person scanned on one of their own days ("2026-12-19"), for the daily limit
+// (services/scanUsage.service.js).
+model ScanUsage {
+  userId String
+  day    String
+  count  Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@map("scan_usage")
 }
 
 // One kind of error (same fingerprint), with its count and the triage agent's verdict.
