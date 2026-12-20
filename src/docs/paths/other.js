@@ -3,6 +3,7 @@ const geocode = require('../../validation/geocode.validation');
 const transit = require('../../validation/transit.validation');
 const { errorReportSchema, errorListQuerySchema, errorStatusSchema } = require('../../validation/errors.validation');
 const { scanUsageQuerySchema } = require('../../validation/ocr.validation');
+const { joinWaitlistSchema } = require('../../validation/waitlist.validation');
 const { grantSchema } = require('../../validation/admin.validation');
 const { op, ok, ref, errors, error, pathParam } = require('../helpers');
 
@@ -37,6 +38,17 @@ module.exports = {
                 'Needs the `X-Tick-Secret` header to match `TICK_SECRET`; without it (or with no TICK_SECRET set) the route doesn’t exist.',
             params: [{ name: 'X-Tick-Secret', in: 'header', required: true, schema: { type: 'string' } }],
             responses: { 202: { description: 'Started' }, ...error(404, 'Not found (wrong or missing secret)') },
+        }),
+    },
+    '/waitlist': {
+        post: op({
+            tag: 'Website', auth: false,
+            summary: 'Join the waitlist for teams or the mobile app',
+            description:
+                'From the website’s forms; no sign-in. Keeps the address once per `source`. The answer is the same for a new address, one already there, ' +
+                'and a filled `website` (a hidden field only bots fill, so nothing is kept). No email is sent. 60 an hour per address the request comes from.',
+            body: joinWaitlistSchema,
+            responses: { 204: { description: 'Received' }, ...errors.validation, ...errors.rateLimited },
         }),
     },
     '/errors': {

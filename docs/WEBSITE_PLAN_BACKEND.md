@@ -4,9 +4,9 @@ Written 2026-12-14. The full plan (goal, pages, design, SEO, phases) is in the w
 
 Do not invent the domain; use placeholders until the owner gives the real one. Work one item at a time and stop for review after each.
 
-## 0. State of the repo when this was written
+## 0. Status
 
-The working tree has uncommitted session-grace work (`prisma/schema.prisma`, `src/services/session.service.js`, `src/domain/sessionGrace.js`, `test/sessionGrace.test.js`, `prisma/migrations/20261214130000_session_grace/`). Leave it alone. Do not commit it together with website work.
+Sections 2 and 3 (the waitlist endpoint, its docs and tests) are built, 2026-12-20. Section 4 is Phase 3b. The log is section 0 of the web plan.
 
 ## 1. Why the backend is involved
 
@@ -24,7 +24,7 @@ Follow `docs/BACKEND_GUIDE.md` section 5 ("Adding an endpoint"), the conventions
 
 - Body: `{ email, source, website? }`. `email`: trimmed, lower-cased, valid, at most 254 characters. `source`: `teams` or `mobile`. `website`: a hidden honeypot field; a real person leaves it empty.
 - Responses: `204` for every valid request, including an email that is already on the list and a filled honeypot (store nothing in that case). Never reveal whether an address is already signed up. `400` for an invalid body (use the existing `validate` middleware and a zod schema in `src/validation/waitlist.validation.js`). `429` from the limiter.
-- Limiter: a new `waitlistLimiter` in `src/middleware/rateLimiter.js`, built with `createLimiter`, about 5 requests per hour per IP. Public routes are counted per IP there already.
+- Limiter: a new `waitlistLimiter` in `src/middleware/rateLimiter.js`, built with `createLimiter`, 60 requests per hour per IP. (Planned as 5; raised 2026-12-20 because requests arrive through the web app's proxy, so one IP may stand for many visitors.)
 - Storage: a new Prisma model `WaitlistEntry` with `email`, `source`, `createdAt` and a unique pair on `email` plus `source`. Follow the id and naming conventions of the existing models. Add a migration.
 - Do not send any email at launch. Sending to unverified addresses is an abuse risk. If a confirmation or announcement email is added later, use double opt-in, the existing Resend setup and an unsubscribe link, and check Canada's anti-spam law (CASL) first.
 - Never put the email address in an error report or a log line. Check that the error scrubber covers it.

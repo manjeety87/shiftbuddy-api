@@ -220,6 +220,9 @@ request
   - routing: 20–30 / min
   - place search: 90 / min
   - share invites: 30 / hour
+  - website waitlist (`POST /api/waitlist`, no sign-in): 60 / hour. Same 204 for a new address,
+    a repeat and a bot; no email is sent. Rows are in `waitlist_entries`; to take someone off
+    the list, delete their rows
   - schedule scans (paid Gemini calls): 30 / hour, and 20 a day per person, counted in the
     database (`services/scanUsage.service.js`); a scan that fails on our side is given back
 - Tokens are signed and verified as HS256 only.

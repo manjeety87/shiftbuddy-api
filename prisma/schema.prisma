@@ -408,3 +408,15 @@ model LifecycleEmail {
   @@index([userId, sentAt])
   @@map("lifecycle_emails")
 }
+
+// Website visitors who asked to hear when teams or the mobile app is ready. Not tied to an
+// account. `createdAt` is also the record of when they agreed to be emailed.
+model WaitlistEntry {
+  id        String   @id @default(uuid())
+  email     String
+  source    String // teams | mobile
+  createdAt DateTime @default(now())
+
+  @@unique([email, source])
+  @@map("waitlist_entries")
+}

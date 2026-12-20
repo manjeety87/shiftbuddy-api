@@ -43,6 +43,10 @@ const weatherLimiter = createLimiter({ windowMs: MINUTE_MS, max: 60, message: 'T
 // Crash reports from the web app: a broken page can loop, so a few a minute is plenty
 const errorReportLimiter = createLimiter({ windowMs: MINUTE_MS, max: 10, message: 'Too many reports.' });
 
+// The website's waitlist. Roomy on purpose: visitors arrive through the web app's proxy, so
+// one counter may stand for many people; the hidden field and one row per address do the rest
+const waitlistLimiter = createLimiter({ windowMs: 60 * MINUTE_MS, max: 60, message: 'Too many sign-ups right now. Please try again later.' });
+
 // Admin pages: a person reading errors or managing admins never needs more
 const adminLimiter = createLimiter({ windowMs: MINUTE_MS, max: 60, message: 'Too many requests. Please wait a moment.' });
 
@@ -61,6 +65,7 @@ const assistantLimiter = createLimiter({ windowMs: MINUTE_MS, max: 20, message: 
 module.exports = {
     adminLimiter,
     errorReportLimiter,
+    waitlistLimiter,
     assistantLimiter,
     authLimiter,
     emailCodeLimiter,
