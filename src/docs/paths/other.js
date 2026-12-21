@@ -5,9 +5,50 @@ const { errorReportSchema, errorListQuerySchema, errorStatusSchema } = require('
 const { scanUsageQuerySchema } = require('../../validation/ocr.validation');
 const { joinWaitlistSchema } = require('../../validation/waitlist.validation');
 const { grantSchema } = require('../../validation/admin.validation');
+const { addressSchema, importStatusSchema } = require('../../validation/emailImport.validation');
 const { op, ok, ref, errors, error, pathParam } = require('../helpers');
 
 module.exports = {
+    // ── Shifts from email ───────────────────────────────────────────────────
+    '/email-import': {
+        get: op({
+            tag: 'Shifts from email',
+            summary: 'Your forwarding address and the schedule emails waiting for review',
+            description:
+                '`enabled` false: the server has no inbound domain yet (no address can be made). `address` is null until POST /email-import/address. ' +
+                '`confirmation`: Gmail’s “confirm forwarding” email, as its link and code. `imports`: pending ones, newest first, each with shifts (UTC) and a `suggestedJobId` per shift. ' +
+                'Nothing is saved as a shift until the app sends them to POST /shifts/bulk.',
+            responses: { ...ok('Shifts from email', { type: 'object', additionalProperties: true }) },
+        }),
+    },
+    '/email-import/address': {
+        post: op({
+            tag: 'Shifts from email', body: addressSchema,
+            summary: 'Make your private forwarding address, or replace it',
+            description: 'Without `rotate`, returns the address you have (making one the first time). With `rotate: true`, a new one replaces it and the old one stops working; Gmail asks to confirm again.',
+            responses: { ...ok('Shifts from email', { type: 'object', additionalProperties: true }), ...errors.validation, ...error(503, 'Not switched on on this server') },
+        }),
+    },
+    '/email-import/{importId}': {
+        patch: op({
+            tag: 'Shifts from email', body: importStatusSchema,
+            params: [pathParam('importId', 'The import, from GET /email-import')],
+            summary: 'Mark a schedule email as added or dismissed',
+            description: 'After its shifts were saved (ADDED), or when the person waves it away (DISMISSED). It leaves the list either way.',
+            responses: { ...ok('Saved', { type: 'object', additionalProperties: true }), ...errors.validation, ...error(404, 'Not one of yours') },
+        }),
+    },
+    '/inbound/resend': {
+        post: op({
+            tag: 'Shifts from email', auth: false,
+            summary: 'Resend’s email.received webhook (for Resend only)',
+            description:
+                'Signed by Resend (svix-id, svix-timestamp, svix-signature over the raw body, RESEND_WEBHOOK_SECRET). Fetches the email, finds whose address it was sent to, ' +
+                'and reads it: UKG Dimensions schedules (Dollarama) by rule, other schedule-like emails by AI (10 a day per person), Gmail’s forwarding confirmation as a link. ' +
+                '30 emails a day per address. The body is never stored. 200 for anything taken, including an address nobody has; 401 for a bad signature; 503 when off.',
+            responses: { 200: { description: 'Taken' }, ...error(401, 'Bad signature'), ...error(503, 'Shifts from email is off') },
+        }),
+    },
     // ── Emails ──────────────────────────────────────────────────────────────
     '/emails/stop': {
         get: op({

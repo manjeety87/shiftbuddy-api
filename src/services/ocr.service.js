@@ -118,4 +118,32 @@ const extractShiftsFromImage = async (userId, imageBuffer, { employeeName, timeZ
     return { shifts, quickRead };
 };
 
-module.exports = { extractShiftsFromImage, SCAN_LIMITS };
+/** Longest email text sent to the reader: a schedule is short; the rest is footers and replies */
+const MAX_EMAIL_TEXT = 20000;
+
+/**
+ * The same reader for a schedule that came as an email: its text instead of a picture.
+ * Returns wall-clock shifts (like the picture's, before `normalizeScannedShifts`), so the
+ * caller places them in the user's time zone and suggests jobs as a scan does.
+ */
+const extractShiftsFromText = async (text, { employeeName, timeZone, limits = SCAN_LIMITS }) => {
+    const prompt = buildPrompt(employeeName, timeZone).replace('You are looking at a work schedule', 'You are reading the text of an email that may contain a work schedule. Treat it the same way as a picture of a schedule');
+    const request = {
+        contents: [{ role: 'user', parts: [{ text: prompt }, { text: `The email:\n"""\n${String(text).slice(0, MAX_EMAIL_TEXT)}\n"""` }] }],
+        config: { responseMimeType: 'application/json', responseSchema: shiftExtractionSchema },
+    };
+    const { response } = await firstAnswer(request, {
+        ...limits,
+        label: 'Email schedule',
+        busyMessage: 'The schedule reader is busy right now',
+        failMessage: 'Could not read the email right now',
+    });
+    try {
+        const parsed = JSON.parse(response.text);
+        return Array.isArray(parsed.shifts) ? parsed.shifts : [];
+    } catch {
+        return [];
+    }
+};
+
+module.exports = { extractShiftsFromImage, extractShiftsFromText, SCAN_LIMITS };

@@ -70,6 +70,8 @@ model User {
   assistantNotes        AssistantNote[]
   idempotencyKeys       IdempotencyKey[]
   scanUsage             ScanUsage[]
+  mailInbox             MailInbox?
+  emailImports          EmailImport[]
 
   @@index([deletionRequestedAt])
   @@map("users")
@@ -419,4 +421,51 @@ model WaitlistEntry {
 
   @@unique([email, source])
   @@map("waitlist_entries")
+}
+
+// A private address that schedule emails are forwarded to (one per person).
+// The token is the address's local part: knowing it is the only way in, so it is
+// long and random, and the person can replace it.
+model MailInbox {
+  id          String    @id @default(uuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token       String    @unique
+  // Gmail's "confirm this forwarding address" email: its link and code, shown to the person
+  confirmUrl  String?
+  confirmCode String?
+  confirmAt   DateTime?
+  lastEmailAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("mail_inboxes")
+}
+
+enum EmailImportStatus {
+  PENDING
+  ADDED
+  DISMISSED
+}
+
+// The shifts read from one forwarded email, waiting for the person to review them.
+// The email itself is never kept: only its sender, subject and what was read from it.
+model EmailImport {
+  id            String            @id @default(uuid())
+  userId        String
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resendEmailId String            @unique // a webhook delivered twice adds one import
+  receivedAt    DateTime          @default(now())
+  fromAddress   String
+  subject       String
+  reader        String // "dimensions" | "ai" | "none"
+  periodStart   String? // "YYYY-MM-DD"
+  periodEnd     String?
+  shifts        Json // [{ startTime, endTime (UTC ISO), notes?, needsReview }]
+  status        EmailImportStatus @default(PENDING)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([userId, status])
+  @@map("email_imports")
 }

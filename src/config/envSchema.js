@@ -35,6 +35,11 @@ const schema = z.object({
     GEMINI_MODELS: list,
     GEMINI_MODEL: z.string().optional(),
     RESEND_API_KEY: z.string().optional(),
+    // Shifts from email: the domain the private forwarding addresses are on (Resend
+    // Receiving, e.g. "abc.resend.app") and the signing secret of its email.received
+    // webhook. Either unset = the feature is off: no address is handed out, the webhook answers 503
+    INBOUND_EMAIL_DOMAIN: z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/i).optional(),
+    RESEND_WEBHOOK_SECRET: z.string().min(10).optional(),
     // The web app, for the buttons in emails ("View schedule", "Add shifts")
     WEB_APP_URL: z.string().url().transform((url) => url.replace(/\/+$/, '')).optional(),
     // cron-job.org sends this in X-Tick-Secret to POST /internal/tick; unset = the route is off

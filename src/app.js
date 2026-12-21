@@ -20,6 +20,8 @@ const errorsRoutes = require('./routes/errors.routes');
 const adminErrorsRoutes = require('./routes/adminErrors.routes');
 const adminPeopleRoutes = require('./routes/adminPeople.routes');
 const waitlistRoutes = require('./routes/waitlist.routes');
+const inboundRoutes = require('./routes/inbound.routes');
+const emailImportRoutes = require('./routes/emailImport.routes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./utils/errorHandler');
 const setupChecks = require('./utils/setupChecks');
@@ -43,6 +45,8 @@ app.use(
 
 // JSON bodies here are a few KB at most (100 shifts in a bulk create); images
 // go through multer, which has its own limit.
+// Before the JSON parser: Resend signs the raw body
+app.use('/api/inbound', inboundRoutes);
 app.use(express.json({ limit: '200kb' }));
 app.use(cookieParser());
 
@@ -80,6 +84,7 @@ app.use('/api/emails', emailsRoutes);
 app.use('/api/internal', internalRoutes);
 app.use('/api/errors', errorsRoutes);
 app.use('/api/waitlist', waitlistRoutes);
+app.use('/api/email-import', emailImportRoutes);
 app.use('/api/admin/errors', adminErrorsRoutes);
 app.use('/api/admin/people', adminPeopleRoutes);
 

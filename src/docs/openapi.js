@@ -32,6 +32,7 @@ const spec = {
         { name: 'Sharing', description: 'Letting someone see your schedule' },
         { name: 'Assistant', description: 'Talking to the app: add shifts, mark missed, add hours and open places, confirmed on a card' },
         { name: 'Website', description: 'The public website’s forms' },
+        { name: 'Shifts from email', description: 'A private forwarding address; schedule emails sent to it wait for review' },
     ],
     paths: {
         ...require('./paths/auth'),
